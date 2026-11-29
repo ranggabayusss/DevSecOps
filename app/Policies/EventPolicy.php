@@ -24,16 +24,16 @@ class EventPolicy
 
     public function update(User $user, Event $event): bool
     {
-        return $user->canManageEvents();
+        return $user->isAdmin() || ($user->canManageEvents() && (int) $event->created_by === (int) $user->id);
     }
 
     public function delete(User $user, Event $event): bool
     {
-        return $user->canManageEvents();
+        return $user->isAdmin() || ($user->canManageEvents() && (int) $event->created_by === (int) $user->id);
     }
 
     public function export(User $user, Event $event): bool
     {
-        return $user->canManageEvents();
+        return $user->isAdmin() || ($user->canManageEvents() && (int) $event->created_by === (int) $user->id);
     }
 }
