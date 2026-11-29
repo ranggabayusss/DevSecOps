@@ -1,0 +1,5 @@
+$kind: collection
+description: Koleksi pengujian manual STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege) untuk Unknown Rider Web.
+variables:
+  baseUrl: http://localhost:8000
+  xsrf_token: ""

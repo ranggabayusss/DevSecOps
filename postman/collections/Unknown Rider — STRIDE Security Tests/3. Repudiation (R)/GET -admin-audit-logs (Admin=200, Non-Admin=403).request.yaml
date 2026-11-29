@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /admin/audit-logs (Admin=200, Non-Admin=403)
+url: "{{baseUrl}}/admin/audit-logs"
+method: GET
+headers:
+  Accept: text/html
+order: 1000

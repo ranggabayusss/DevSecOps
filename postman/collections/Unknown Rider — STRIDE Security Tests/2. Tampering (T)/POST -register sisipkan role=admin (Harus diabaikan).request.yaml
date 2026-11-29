@@ -1,0 +1,22 @@
+$kind: http-request
+name: POST /register sisipkan role=admin (Harus diabaikan)
+url: "{{baseUrl}}/register"
+method: POST
+headers:
+  X-XSRF-TOKEN: "{{xsrf_token}}"
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Test Rider",
+      "email": "testrider99@example.test",
+      "motorcycle_type": "Yamaha R25",
+      "license_plate": "B 1234 XYZ",
+      "password": "RiderKuat123!",
+      "password_confirmation": "RiderKuat123!",
+      "role": "admin",
+      "member_number": "unrider-01"
+    }
+order: 1000

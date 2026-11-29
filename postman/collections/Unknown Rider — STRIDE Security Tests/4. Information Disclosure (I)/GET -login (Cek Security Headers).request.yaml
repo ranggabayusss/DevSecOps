@@ -1,0 +1,15 @@
+$kind: http-request
+name: GET /login (Cek Security Headers)
+url: "{{baseUrl}}/login"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Security headers present', function () {
+          pm.response.to.have.header('X-Frame-Options');
+          pm.response.to.have.header('X-Content-Type-Options');
+          pm.response.to.have.header('Content-Security-Policy');
+          pm.response.to.have.header('Referrer-Policy');
+      });
+    language: text/javascript
+order: 1000

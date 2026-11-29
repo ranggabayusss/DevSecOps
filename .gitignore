@@ -43,3 +43,5 @@ Thumbs.db
 /zap-report.xml
 /zap-report.md
 /docs/security/zap-report.*
+/.postman/
+/postman/collections/*-1/

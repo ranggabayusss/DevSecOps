@@ -1,0 +1,16 @@
+$kind: http-request
+name: POST /events/1/rsvp sisipkan user_id=999 (Harus diabaikan)
+url: "{{baseUrl}}/events/1/rsvp"
+method: POST
+headers:
+  X-XSRF-TOKEN: "{{xsrf_token}}"
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "status": "going",
+      "user_id": 999
+    }
+order: 2000
