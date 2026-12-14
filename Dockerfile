@@ -5,14 +5,17 @@ FROM php:8.3-fpm
 WORKDIR /var/www/html
 
 # Menginstal dependensi sistem linux yang dibutuhkan Laravel
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y \
     git \
     curl \
     libpng-dev \
     libonig-dev \
     libxml2-dev \
     zip \
-    unzip
+    unzip && \
+    rm -rf /var/lib/apt/lists/*
 
 # Menginstal ekstensi PHP (termasuk pdo_mysql untuk database)
 RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
