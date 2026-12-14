@@ -1,0 +1,64 @@
+# Dependency vulnerability reports.
+#
+# This workflow is report-only: advisories are published as artifacts instead
+# of blocking the pipeline. Remove `continue-on-error` from the audit steps
+# once the locked dependencies are patched to make it an enforcement gate.
+
+name: Dependency Audit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, to catch advisories published after the last commit.
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Composer and npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Audit Composer dependencies
+        continue-on-error: true
+        run: composer audit --locked --no-interaction --no-ansi --format=json > composer-audit.json
+
+      - name: Audit npm dependencies
+        continue-on-error: true
+        run: npm audit --audit-level=high --json > npm-audit.json
+
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit-reports
+          path: |
+            composer-audit.json
+            npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 30

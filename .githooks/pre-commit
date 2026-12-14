@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# Scan staged changes for secrets before every commit.
+#
+# Enable once per clone:
+#   composer hooks:install
+#   # or: git config core.hooksPath .githooks
+#
+# Emergency bypass:
+#   git commit --no-verify
+
+set -eu
+
+scan_staged_changes() {
+  "$@" git --pre-commit --staged --config .gitleaks.toml --no-banner --redact --verbose
+}
+
+if command -v gitleaks >/dev/null 2>&1; then
+  scan_staged_changes gitleaks
+elif command -v docker >/dev/null 2>&1; then
+  # pwd -W returns a Windows path when running under Git Bash.
+  workspace="$(pwd -W 2>/dev/null || pwd)"
+  scan_staged_changes env MSYS_NO_PATHCONV=1 docker run --rm -v "${workspace}:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1
+else
+  printf '%s\n' "gitleaks is not installed and Docker is unavailable; secret scan skipped." >&2
+  printf '%s\n' "Install gitleaks or start Docker Desktop, then commit again." >&2
+fi
