@@ -37,7 +37,7 @@ jobs:
       - name: Install Gitleaks
         run: |
           archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}" -o "/tmp/${archive}"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}" -o "/tmp/${archive}"
           echo "${GITLEAKS_LINUX_X64_SHA256}  /tmp/${archive}" | sha256sum --check --strict
           tar -xzf "/tmp/${archive}" -C /tmp gitleaks
           install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks

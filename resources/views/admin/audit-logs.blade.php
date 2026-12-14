@@ -19,7 +19,9 @@
         </div>
 
         <form method="GET" action="{{ route('admin.audit-logs.index') }}" class="mb-6 flex gap-2">
+            <label for="activity-filter" class="sr-only">Filter kode aktivitas</label>
             <input
+                id="activity-filter"
                 type="text"
                 name="activity"
                 value="{{ $activity }}"
