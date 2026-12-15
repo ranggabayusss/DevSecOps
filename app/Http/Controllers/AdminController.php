@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\MemberNumberService;
@@ -58,5 +59,25 @@ class AdminController extends Controller
             ->route('admin.communities.create')
             ->with('success', 'Akun calon ketua berhasil dibuat. Silakan pilih akun tersebut sebagai Ketua.')
             ->with('created_user_id', $leader->id);
+    }
+
+    public function auditLogs(Request $request)
+    {
+        $activity = trim((string) $request->query('activity', ''));
+
+        $logs = ActivityLog::query()
+            ->with('user')
+            ->when($activity !== '', function ($query) use ($activity): void {
+                $query->where('activity', 'like', '%'.addcslashes($activity, '%_\\').'%');
+            })
+            ->latest('created_at')
+            ->latest('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return view('admin.audit-logs', [
+            'logs' => $logs,
+            'activity' => $activity,
+        ]);
     }
 }

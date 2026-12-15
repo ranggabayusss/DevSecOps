@@ -1,0 +1,15 @@
+$kind: http-request
+name: PATCH /admin/users/1/role (Proteksi Self/Last Admin)
+url: "{{baseUrl}}/admin/users/1/role"
+method: PATCH
+headers:
+  X-XSRF-TOKEN: "{{xsrf_token}}"
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "role": "member"
+    }
+order: 2000

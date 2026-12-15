@@ -1,0 +1,30 @@
+# Gitleaks configuration for the Unknown Rider project.
+#
+# The built-in default rule set is inherited; this file only suppresses noise
+# from vendored, generated, and runtime-only content so secrets in application
+# code and git history stay detectable.
+#
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+# Requires gitleaks v8.25.0 or newer ([[allowlists]] syntax).
+
+title = "Unknown Rider secret scanning"
+
+[extend]
+useDefault = true
+
+# These paths are gitignored or generated locally, but `gitleaks dir` would
+# otherwise scan them. The CI gate scans git history, so they are out of scope.
+[[allowlists]]
+description = "Vendored, generated, and runtime-only paths"
+paths = [
+  '''(^|/)vendor/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)public/build/''',
+  '''(^|/)public/hot$''',
+  '''(^|/)public/storage/''',
+  '''(^|/)bootstrap/cache/''',
+  '''(^|/)storage/''',
+  '''(^|/)build/''',
+  '''(^|/)\.scannerwork/''',
+  '''(^|/)database/backups/''',
+]

@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 
 class AttendanceExcelExporter
 {
+    private const MAX_ROWS = 10000;
+
     public function make(Event $event): array
     {
         $rows = [[
@@ -26,6 +28,7 @@ class AttendanceExcelExporter
             ->with('user')
             ->orderBy('confirmed_at')
             ->orderBy('id')
+            ->limit(self::MAX_ROWS)
             ->get();
 
         foreach ($rsvps as $rsvp) {

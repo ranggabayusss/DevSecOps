@@ -44,6 +44,47 @@ services:
     networks:
       - app_network
 
+  redis:
+    image: redis:7-alpine
+    container_name: unknown_rider_redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
+
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: unknown_rider_queue
+    profiles: ["worker"]
+    restart: unless-stopped
+    command: php artisan queue:work --tries=3 --timeout=60
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app_network
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: unknown_rider_tunnel
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - web
+    networks:
+      - app_network
+
 networks:
   app_network:
     driver: bridge
