@@ -19,7 +19,7 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine AS final
 
 COPY --chown=101:101 public /var/www/html/public
 COPY --from=assets --chown=101:101 /src/public/build /var/www/html/public/build
-COPY --chown=101:101 docker/production/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/production/nginx.conf /etc/nginx/conf.d/default.conf
 
 USER 101
 
