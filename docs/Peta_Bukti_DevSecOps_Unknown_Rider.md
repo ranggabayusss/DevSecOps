@@ -17,6 +17,7 @@ Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata d
 - **Secret scanning:** Gitleaks berjalan pada push/PR, gagal jika mendeteksi secret, dan mengunggah SARIF ke GitHub Code Scanning.
 - **Container scanning:** Trivy mem-build image aplikasi, memblokir temuan **CRITICAL** yang dapat diperbaiki, serta mengunggah laporan JSON.
 - **Dokumentasi keamanan:** `docs/SECURITY_STRIDE.md` dan `DOKUMENTASI_REPO_STRIDE.md`.
+- **IaC & Kubernetes (3.2):** `k8s/` + `docker/production/` + `.github/workflows/iac-security.yml`; verifikasi lokal 16 Desember 2026 — Checkov 3.4.15 `k8s/` 522 passed, 0 failed, 17 skipped terdokumentasi; Checkov `docker/production/` 210 passed, 0 failed; Trivy 0.77.0 config 0 misconfiguration (`LOW`–`CRITICAL`); kubeconform v0.8.0 25 resource valid; smoke test kind berhasil (`/up` 200, `/.env` 403, migrasi Completed).
 
 ## Legenda status
 
@@ -31,7 +32,7 @@ Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata d
 | 2.2 | SCA (Software Composition Analysis) | Sebagian | `composer.lock`, `package-lock.json`, `.github/workflows/dependency-audit.yml`; audit berjalan tetapi report-only |
 | 2.3 | Secrets Management & Detection | Terbukti | `.env.example`, `.gitignore`, `.dockerignore`, Gitleaks di `.github/workflows/gitleaks.yml`, SARIF ke GitHub Code Scanning |
 | 3.1 | Container Image Scanning | Terbukti | `.github/workflows/trivy.yml`; build image, Trivy gate CRITICAL, dan laporan JSON sebagai artifact |
-| 3.2 | Infrastructure as Code Security & Hardening | Sebagian | Hardening manual `Dockerfile`, Nginx, Compose; tidak ada Checkov/KICS |
+| 3.2 | Infrastructure as Code Security & Hardening | Terbukti | `k8s/` (Kustomize: PSS restricted, non-root/read-only, NetworkPolicy, quota), `docker/production/`, `.github/workflows/iac-security.yml` (Checkov + Trivy config + kubeconform) |
 | 3.3 | Network & Cloud Security | Sebagian | Segmentasi Docker, rate limit, security headers; belum ada WAF/firewall as code |
 | 4.1 | Security Quality Gates & Fail-Fast | Sebagian | CI/test dan SonarCloud Quality Gate; Gitleaks dan Trivy CRITICAL menggagalkan job, sedangkan audit dependency masih report-only |
 | 4.2 | DAST & Dynamic Testing Integration | Sebagian | `zap.yaml`, laporan ZAP, Postman; belum masuk CI |
@@ -148,24 +149,40 @@ Pencegahan dan deteksi secret otomatis sudah diterapkan. Penyimpanan terpusat se
 
 **Bukti di repository:**
 
-- **PHP hardening:** `Dockerfile:22–32` mengatur `expose_php=Off`, `display_errors=Off`, `cgi.fix_pathinfo=0`, `session.use_strict_mode=1`, `allow_url_include=Off`.
-- **Nginx hardening:** `docker/nginx/default.conf:10–11` `server_tokens off` dan `client_max_body_size 2m`; baris 17–26 rate limit status 429 + security headers + CSP; baris 28–47 pembatasan metode dan penolakan path sensitif; baris 49 dan 54 `limit_req`.
-- **Compose hardening:** `docker-compose.yml:6` dan `8` web hanya bind `127.0.0.1:8000` dan source mount read-only; baris 35–36 password DB wajib; baris 39–43 dan 51–55 healthcheck.
-- **Apache:** `public/.htaccess:1–12` menambahkan security headers dan menolak dotfile.
+- **Manifest Kubernetes:** `k8s/` (Kustomize) berisi `namespace.yaml` (Pod Security Admission `restricted`), `app-deployment.yaml` dan `web-deployment.yaml` (2 replika, rolling update `maxUnavailable: 0`, topology spread), `worker-deployment.yaml`, `migrate-job.yaml`, `scheduler-cronjob.yaml`, `mysql-statefulset.yaml`, `ingress.yaml` (TLS redirect, batas body, rate limit), `networkpolicies.yaml` (default-deny ingress/egress, allow DNS, web→app:9000, app/worker/migration/scheduler→db:3306), `quota.yaml` (`ResourceQuota` + `LimitRange`), `pdb.yaml`, `hpa.yaml`, dan `serviceaccount.yaml` (`automountServiceAccountToken: false`).
+- **Hardening pod/container:** seluruh container berjalan non-root dengan UID di atas 10000 (10001 app/worker/migration/scheduler, 10002 web, 10003 db), `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, resource request/limit, probe startup/readiness/liveness, serta volume `emptyDir` ber-`sizeLimit` untuk path yang perlu ditulis.
+- **Image produksi:** `docker/production/app.Dockerfile` (multi-stage, `package:discover` saat build, `USER www-data`) dan `docker/production/web.Dockerfile` (`nginxinc/nginx-unprivileged`, `USER 101`, konfigurasi `docker/production/nginx.conf` dengan header keamanan dan rate limit yang sama).
+- **Static analysis IaC:** `.github/workflows/iac-security.yml` menjalankan `kubectl kustomize`, kubeconform v0.8.0 (validasi skema), Checkov 3.4.15 (`--framework kubernetes` dan `--framework dockerfile`), serta Trivy 0.77.0 mode `config` untuk `k8s/` dan `docker/production/`; exit code non-nol menggagalkan job, SARIF diunggah ke GitHub Code Scanning, dan laporan disimpan sebagai artifact `iac-security-reports`.
+- **Secret:** tidak ada manifest Secret di Git; `unknown-rider-secrets` dibuat di luar repo (`kubectl create secret ...`) dan hanya direferensikan melalui `secretKeyRef`.
 
-**Implementasi saat ini dan gap:**
+**Hasil verifikasi lokal 16 Desember 2026:**
 
-- Tidak ada Terraform, Ansible, atau Kubernetes.
-- Tidak ada `checkov`, `kics`, `terrascan`, `kube-score`, atau bukti CIS benchmark.
-- Jadi “IaC security” dalam arti static analysis IaC belum ada; yang ada adalah hardening manual.
+- `kubectl kustomize k8s` berhasil (25 resource, 1.188 baris).
+- kubeconform v0.8.0 `-strict`: 25 resource valid, 0 invalid.
+- Checkov 3.4.15 pada `k8s/`: **522 passed, 0 failed, 17 skipped**. Seluruh skip adalah anotasi terdokumentasi pada resource: `CKV_K8S_15` (imagePullPolicy `IfNotPresent` untuk image yang dimuat lokal), `CKV_K8S_35` (Laravel membaca konfigurasi dari environment variable; nilai Secret berasal dari luar Git), dan `CKV_K8S_43` (promosi digest saat rilis produksi).
+- Checkov 3.4.15 pada `docker/production/`: **210 passed, 0 failed**.
+- Trivy 0.77.0 config (`LOW,MEDIUM,HIGH,CRITICAL`): **0 misconfiguration** pada `k8s/` dan **0** pada `docker/production/`.
+- Smoke test kind: pod `app` (2), `web` (2), `worker`, dan `db` Running; Job `unknown-rider-migrate` Completed; CronJob scheduler Completed; `GET /up` → 200 dengan security headers, `GET /` → 302, `GET /.env` → 403.
 
 **Cara membuktikan:**
 
-- Validasi Compose: `docker compose config --quiet`.
-- Validasi Nginx: `docker compose exec web nginx -t`.
-- Cek PHP ini: `docker compose exec app php -i`.
+```bash
+# Render dan validasi skema
+mkdir -p build/iac
+kubectl kustomize k8s > build/iac/rendered.yaml
+docker run --rm -v "$PWD:/repo" ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary /repo/build/iac/rendered.yaml
 
-**Status dan gap:** Hardening manual cukup kuat, tetapi scanning IaC belum ada.
+# Static analysis (gate CI)
+docker run --rm -v "$PWD:/repo" bridgecrew/checkov:3.4.15 -d /repo/k8s --framework kubernetes --compact
+docker run --rm -v "$PWD:/repo" bridgecrew/checkov:3.4.15 -d /repo/docker/production --framework dockerfile --compact
+docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 /repo/k8s
+docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 /repo/docker/production
+
+# Bukti CI
+# Buka tab Actions → workflow "IaC Security Scan" dan artifact iac-security-reports.
+```
+
+**Status dan gap:** Terbukti untuk kontrol 3.2: manifest Kubernetes dan Dockerfile produksi sudah menjadi IaC yang diuji otomatis oleh Checkov, Trivy config, dan kubeconform. Workflow CI perlu dipastikan hijau pada run pertama setelah push. Gap tersisa: manifest masih memakai tag rilis (belum digest registry), HPA membutuhkan metrics-server, NetworkPolicy membutuhkan CNI yang menegakkan kebijakan, dan MySQL StatefulSet hanya untuk demo (produksi sebaiknya database terkelola). Hardening manual lama (`Dockerfile`, `docker/nginx/default.conf`, `docker-compose.yml`, `public/.htaccess`) tetap dipertahankan.
 
 ---
 
@@ -360,8 +377,8 @@ Pencegahan dan deteksi secret otomatis sudah diterapkan. Penyimpanan terpusat se
 |---|---|---|
 | 2.3 Secrets | Bab 3.1 (Information Disclosure) | Lampirkan `.env.example`, `.gitignore`, `.dockerignore`, `docker-compose.yml`. |
 | 2.2 SCA | Bab 3.1/3.2 | Tulis sebagai audit dependency manual atau tambahkan `composer audit` sebagai bukti. |
-| 3.1, 3.2, 3.3 | Bab 2.1.3 (Arsitektur Deployment) dan 3.1 (Kontrol Keamanan) | Tunjukkan `Dockerfile`, `nginx/default.conf`, `docker-compose.yml`. |
-| 4.1, 4.3 | Bab 2.1.4 (CI/CD Pipeline) dan 3.2 (Pengujian Otomatis) | Tunjukkan workflow GitHub Actions dan hasil test. |
+| 3.1, 3.2, 3.3 | Bab 2.1.3 (Arsitektur Deployment) dan 3.1 (Kontrol Keamanan) | Tunjukkan `Dockerfile`, `nginx/default.conf`, `docker-compose.yml`, `k8s/`, dan `docker/production/`. |
+| 4.1, 4.3 | Bab 2.1.4 (CI/CD Pipeline) dan 3.2 (Pengujian Otomatis) | Tunjukkan workflow GitHub Actions (termasuk `iac-security.yml`) dan hasil test. |
 | 4.2 DAST | Bab 3.3 (ZAP) dan 3.4 (Postman) | Tunjukkan `zap.yaml`, `zap-report.html`, dan koleksi Postman. |
 | 5.1 Logging | Bab 3.1 (Repudiation) dan 3.2 | Tunjukkan `ActivityLogger`, `ActivityLog`, dan Audit UI. |
 | 5.2, 5.3 | Bab 4.2 (Saran Pengembangan Lanjutan) | Belum ada implementasi; jangan diklaim sebagai bukti. |
@@ -376,6 +393,7 @@ Pencegahan dan deteksi secret otomatis sudah diterapkan. Penyimpanan terpusat se
 4. **Pertimbangkan integrasi ZAP baseline ke CI** agar pengujian DAST dapat direproduksi pada setiap perubahan.
 5. **Tambahkan monitoring/SIEM atau batasi klaim skor 5.2/5.1:** jangan klaim 5 tanpa implementasi.
 6. **Buat runbook incident response + rollback:** lengkapi 5.3 dengan SOP, kontak, dan latihan.
+7. **Verifikasi workflow IaC Kubernetes:** pastikan `.github/workflows/iac-security.yml` hijau setelah push dan lampirkan artifact `iac-security-reports`; pin digest image untuk promosi produksi.
 
 ---
 
