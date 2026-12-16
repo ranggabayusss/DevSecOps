@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - configmap.yaml
+  - quota.yaml
+  - mysql-service.yaml
+  - mysql-statefulset.yaml
+  - app-service.yaml
+  - app-deployment.yaml
+  - web-service.yaml
+  - web-deployment.yaml
+  - worker-deployment.yaml
+  - migrate-job.yaml
+  - scheduler-cronjob.yaml
+  - ingress.yaml
+  - networkpolicies.yaml
+  - pdb.yaml
+  - hpa.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: unknown-rider
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
