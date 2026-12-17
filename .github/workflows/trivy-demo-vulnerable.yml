@@ -1,0 +1,61 @@
+
+name: Trivy Demo - Vulnerable Image
+
+on:
+  push:
+    paths:
+      - 'trivy-test/vulnerable/**'
+      - '.github/workflows/trivy-demo-vulnerable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vulnerable-scan:
+    name: Build and Scan Vulnerable Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build vulnerable image
+        run: |
+          docker build \
+            -t trivy-demo-vulnerable:${{ github.sha }} \
+            -f trivy-test/vulnerable/Dockerfile \
+            trivy-test/vulnerable
+
+      - name: Scan vulnerable image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: trivy-demo-vulnerable:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: library
+          severity: CRITICAL
+          scanners: vuln
+
+      - name: Generate JSON report
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: trivy-demo-vulnerable:${{ github.sha }}
+          format: json
+          output: trivy-vulnerable-report.json
+          exit-code: '0'
+          vuln-type: library
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          scanners: vuln
+
+      - name: Upload vulnerable report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-vulnerable-report
+          path: trivy-vulnerable-report.json
+          if-no-files-found: warn
+          retention-days: 14
