@@ -12,50 +12,59 @@ permissions:
   contents: read
 
 jobs:
-  vulnerable-scan:
+  trivy-vulnerable-scan:
     name: Build and Scan Vulnerable Image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
 
     steps:
-      - name: Checkout repository
+      # 1. Mengambil source code repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Build vulnerable image
+      # 2. Build Docker image yang sengaja dibuat rentan
+      - name: Build Vulnerable Docker Image
         run: |
           docker build \
-            -t trivy-demo-vulnerable:${{ github.sha }} \
-            -f trivy-test/vulnerable/Dockerfile \
-            trivy-test/vulnerable
+            -t trivy-test-vulnerable:latest \
+            ./trivy-test/vulnerable
 
-      - name: Scan vulnerable image with Trivy
+      # 3. Memindai image menggunakan Trivy
+      # Jika ditemukan CRITICAL vulnerability,
+      # langkah ini akan gagal dengan exit-code 1.
+      - name: Scan Vulnerable Image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: trivy-demo-vulnerable:${{ github.sha }}
+          image-ref: trivy-test-vulnerable:latest
           format: table
           exit-code: '1'
-          ignore-unfixed: false
           vuln-type: library
           severity: CRITICAL
+          ignore-unfixed: false
           scanners: vuln
 
-      - name: Generate JSON report
+      # 4. Membuat laporan JSON
+      # always() memastikan langkah ini tetap dijalankan
+      # meskipun langkah pemindaian sebelumnya gagal.
+      - name: Generate Trivy JSON Report
         if: always()
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: trivy-demo-vulnerable:${{ github.sha }}
+          image-ref: trivy-test-vulnerable:latest
           format: json
           output: trivy-vulnerable-report.json
           exit-code: '0'
           vuln-type: library
-          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+          ignore-unfixed: false
           scanners: vuln
 
-      - name: Upload vulnerable report
+      # 5. Upload laporan dan Dockerfile sebagai artifact
+      - name: Upload Trivy Vulnerability Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: trivy-vulnerable-report
-          path: trivy-vulnerable-report.json
+          path: |
+            trivy-vulnerable-report.json
+            trivy-test/vulnerable/Dockerfile
           if-no-files-found: warn
-          retention-days: 14
