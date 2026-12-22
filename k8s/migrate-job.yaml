@@ -1,0 +1,94 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: unknown-rider-migrate
+  namespace: unknown-rider
+  annotations:
+    checkov.io/skip1: CKV_K8S_15=Versioned tags use IfNotPresent so locally loaded kind images run without a registry; production promotes immutable digests.
+    checkov.io/skip2: CKV_K8S_35=Laravel loads configuration from environment variables; secret values come from an out-of-band Kubernetes Secret, never from Git.
+    checkov.io/skip3: CKV_K8S_43=Images use release tags for the local kind demo; production promotion pins the registry digest.
+  labels:
+    app.kubernetes.io/name: unknown-rider
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: unknown-rider
+        app.kubernetes.io/component: migration
+    spec:
+      serviceAccountName: unknown-rider
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: unknown-rider-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - artisan
+            - migrate
+            - --force
+            - --no-interaction
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+          envFrom:
+            - configMapRef:
+                name: unknown-rider-config
+          env:
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: unknown-rider-secrets
+                  key: APP_KEY
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: unknown-rider-secrets
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: unknown-rider-secrets
+                  key: DB_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: views
+              mountPath: /var/www/html/storage/framework/views
+            - name: cache
+              mountPath: /var/www/html/storage/framework/cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: views
+          emptyDir:
+            sizeLimit: 100Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 100Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 50Mi

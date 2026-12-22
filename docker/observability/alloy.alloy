@@ -1,0 +1,20 @@
+local.file_match "laravel_logs" {
+  path_targets = [{
+    "__path__" = "/var/log/laravel/security-audit-*.log",
+    "job" = "unknown-rider",
+    "service" = "laravel",
+  }]
+  sync_period = "10s"
+}
+
+loki.source.file "laravel_logs" {
+  targets       = local.file_match.laravel_logs.targets
+  forward_to    = [loki.write.local.receiver]
+  tail_from_end = true
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

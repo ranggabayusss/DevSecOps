@@ -73,6 +73,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'security_audit' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/security-audit.log'),
+            'level' => env('SECURITY_AUDIT_LOG_LEVEL', 'info'),
+            'max_files' => env('SECURITY_AUDIT_LOG_DAYS', 30),
+            'replace_placeholders' => true,
+        ],
+
         'monthly' => [
             'driver' => 'monthly',
             'path' => storage_path('logs/laravel.log'),

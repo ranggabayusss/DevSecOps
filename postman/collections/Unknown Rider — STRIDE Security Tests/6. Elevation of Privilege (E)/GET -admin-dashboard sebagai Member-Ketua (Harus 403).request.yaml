@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /admin/dashboard sebagai Member/Ketua (Harus 403)
+url: "{{baseUrl}}/admin/dashboard"
+method: GET
+headers:
+  Accept: application/json
+order: 1000

@@ -1,0 +1,6 @@
+name: Unknown Rider (Tunnel / Local)
+values:
+  - key: baseUrl
+    value: 'https://perception-boolean-appraisal-relevance.trycloudflare.com'
+  - key: xsrf_token
+    value: ''

@@ -1,0 +1,13 @@
+groups:
+  - name: authentication-security
+    interval: 1m
+    rules:
+      - alert: RepeatedFailedLogins
+        expr: sum(count_over_time({service="laravel"} |= "auth.login.failed" [5m])) > 5
+        for: 1m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: Repeated failed login attempts detected
+          description: More than five failed login events were recorded in five minutes. Review the centralized audit logs and follow the incident runbook.

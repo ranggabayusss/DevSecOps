@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: unknown-rider-config
+  namespace: unknown-rider
+  labels:
+    app.kubernetes.io/name: unknown-rider
+    app.kubernetes.io/component: application
+data:
+  APP_NAME: "Unknown Rider"
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: https://unknown-rider.example.com
+  APP_LOCALE: id
+  APP_FALLBACK_LOCALE: id
+  APP_FAKER_LOCALE: id_ID
+  APP_MAINTENANCE_DRIVER: file
+  BCRYPT_ROUNDS: "12"
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: warning
+  LOG_DEPRECATIONS_CHANNEL: "null"
+  DB_CONNECTION: mysql
+  DB_HOST: db
+  DB_DATABASE: rockbikers_db
+  MEMBER_NUMBER_PREFIX: unrider
+  SESSION_DRIVER: database
+  SESSION_LIFETIME: "60"
+  SESSION_ENCRYPT: "true"
+  SESSION_HTTP_ONLY: "true"
+  SESSION_SECURE_COOKIE: "true"
+  SESSION_SAME_SITE: lax
+  SESSION_PATH: /
+  SESSION_DOMAIN: "null"
+  BROADCAST_CONNECTION: log
+  FILESYSTEM_DISK: local
+  QUEUE_CONNECTION: database
+  CACHE_STORE: database
+  MAIL_MAILER: log
+  MAIL_FROM_NAME: "Unknown Rider"
+  AWS_DEFAULT_REGION: ap-southeast-1
+  AWS_USE_PATH_STYLE_ENDPOINT: "false"

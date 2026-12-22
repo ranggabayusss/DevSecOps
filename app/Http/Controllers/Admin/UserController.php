@@ -44,12 +44,23 @@ class UserController extends Controller
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($actor, $user, $validated) {
+        $demotingLastAdmin = false;
+
+        DB::transaction(function () use ($actor, $user, $validated, &$demotingLastAdmin) {
             $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $previousRole = $lockedUser->role;
 
             if ($previousRole === $validated['role']) {
                 return;
+            }
+
+            if ($previousRole === 'admin' && $validated['role'] !== 'admin') {
+                $adminCount = User::where('role', 'admin')->lockForUpdate()->count();
+                if ($adminCount <= 1) {
+                    $demotingLastAdmin = true;
+
+                    return;
+                }
             }
 
             $lockedUser->role = $validated['role'];
@@ -62,6 +73,10 @@ class UserController extends Controller
                 (int) $actor->id
             );
         });
+
+        if ($demotingLastAdmin) {
+            return back()->with('error', 'Minimal harus ada satu akun admin.');
+        }
 
         return back()->with('success', 'Role anggota berhasil diperbarui.');
     }

@@ -1,0 +1,16 @@
+$kind: http-request
+name: POST /login salah (Kirim 6x dalam 1 menit -> 429)
+url: "{{baseUrl}}/login"
+method: POST
+headers:
+  X-XSRF-TOKEN: "{{xsrf_token}}"
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "bruteforce@example.test",
+      "password": "SalahTerus123!"
+    }
+order: 1000

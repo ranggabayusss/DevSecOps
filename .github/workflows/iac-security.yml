@@ -1,0 +1,135 @@
+name: IaC Security Scan
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iac-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iac:
+    name: Kubernetes and Dockerfile static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Render Kubernetes manifests with Kustomize
+        run: |
+          mkdir -p build/iac
+          kubectl kustomize k8s > build/iac/rendered.yaml
+
+      - name: Validate Kubernetes schemas with kubeconform
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            ghcr.io/yannh/kubeconform@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+            -strict -summary /repo/build/iac/rendered.yaml
+
+      - name: Scan Kubernetes manifests against CIS Benchmark
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            quay.io/kubescape/kubescape:v4.0.23 \
+            scan framework cis-v1.10.0 /repo/k8s \
+            --format json \
+            --format-version v2 \
+            --output /repo/build/iac/kubescape-cis.json
+
+      - name: Scan Kubernetes manifests with Checkov
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            bridgecrew/checkov@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc \
+            -d /repo/k8s \
+            --framework kubernetes \
+            --compact \
+            --output cli \
+            --output sarif \
+            --output-file-path console,/repo/build/iac/checkov-k8s.sarif
+
+      - name: Scan production Dockerfiles with Checkov
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            bridgecrew/checkov@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc \
+            -d /repo/docker/production \
+            --framework dockerfile \
+            --compact \
+            --output cli \
+            --output sarif \
+            --output-file-path console,/repo/build/iac/checkov-docker.sarif
+
+      - name: Scan Kubernetes manifests with Trivy
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            config \
+            --quiet \
+            --severity LOW,MEDIUM,HIGH,CRITICAL \
+            --exit-code 1 \
+            --format sarif \
+            --output /repo/build/iac/trivy-k8s.sarif \
+            /repo/k8s
+
+      - name: Scan production Dockerfiles with Trivy
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            config \
+            --quiet \
+            --severity LOW,MEDIUM,HIGH,CRITICAL \
+            --exit-code 1 \
+            --format sarif \
+            --output /repo/build/iac/trivy-docker.sarif \
+            /repo/docker/production
+
+      - name: Upload Checkov Kubernetes SARIF
+        if: always() && hashFiles('build/iac/checkov-k8s.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: build/iac/checkov-k8s.sarif
+          category: checkov-kubernetes
+
+      - name: Upload Checkov Dockerfile SARIF
+        if: always() && hashFiles('build/iac/checkov-docker.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: build/iac/checkov-docker.sarif
+          category: checkov-dockerfile
+
+      - name: Upload Trivy Kubernetes SARIF
+        if: always() && hashFiles('build/iac/trivy-k8s.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: build/iac/trivy-k8s.sarif
+          category: trivy-iac-kubernetes
+
+      - name: Upload Trivy Dockerfile SARIF
+        if: always() && hashFiles('build/iac/trivy-docker.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: build/iac/trivy-docker.sarif
+          category: trivy-iac-dockerfile
+
+      - name: Upload IaC scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iac-security-reports
+          path: build/iac/
+          if-no-files-found: warn
+          retention-days: 14
