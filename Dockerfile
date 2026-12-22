@@ -1,24 +1,32 @@
-# Menggunakan image PHP-FPM (tanpa web server bawaan)
-FROM php:8.3-fpm
+# Menggunakan image PHP-FPM Alpine yang minimal (tanpa web server bawaan)
+FROM php:8.3-fpm-alpine
 
 # Mengatur folder kerja di dalam container
 WORKDIR /var/www/html
 
-# Menginstal dependensi sistem linux yang dibutuhkan Laravel
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y \
-    git \
-    curl \
-    libpng-dev \
-    libonig-dev \
-    libxml2-dev \
-    zip \
-    unzip && \
-    rm -rf /var/lib/apt/lists/*
-
-# Menginstal ekstensi PHP (termasuk pdo_mysql untuk database)
-RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
+# Dependensi runtime + dependensi build ekstensi PHP.
+# Paket build dihapus lagi setelah ekstensi selesai dikompilasi agar image tetap kecil.
+RUN apk add --no-cache \
+        git \
+        curl \
+        zip \
+        unzip \
+        libpng \
+        libjpeg-turbo \
+        freetype \
+        libwebp \
+        oniguruma \
+    && apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS \
+        libpng-dev \
+        libjpeg-turbo-dev \
+        freetype-dev \
+        libwebp-dev \
+        oniguruma-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql mbstring exif pcntl bcmath gd \
+    && apk del .build-deps \
+    && rm -rf /tmp/pear
 
 # Pengerasan PHP: jangan bocorkan versi/error, batasi sesi, matikan path-info exploit
 RUN printf '%s\n' \
@@ -34,5 +42,5 @@ RUN printf '%s\n' \
     'allow_url_include=Off' \
     > /usr/local/etc/php/conf.d/zz-security.ini
 
-# Mengambil Composer terbaru untuk package Laravel
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Mengambil Composer untuk package Laravel
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

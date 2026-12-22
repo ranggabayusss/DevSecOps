@@ -1,4 +1,3 @@
-
 name: Trivy Demo - Clean Image
 
 on:
@@ -10,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: trivy-clean-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   clean-scan:
@@ -28,28 +31,38 @@ jobs:
             -f trivy-test/clean/Dockerfile \
             trivy-test/clean
 
-      - name: Scan clean image with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+      - name: Cache Trivy vulnerability database
+        uses: actions/cache@v4
         with:
-          image-ref: trivy-demo-clean:${{ github.sha }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: false
-          vuln-type: library
-          severity: CRITICAL
-          scanners: vuln
+          path: ~/.cache/trivy
+          key: trivy-db-${{ runner.os }}-${{ hashFiles('trivy-test/clean/Dockerfile') }}
+          restore-keys: |
+            trivy-db-${{ runner.os }}-
 
-      - name: Generate JSON report
-        if: always()
+      - name: Scan clean image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: trivy-demo-clean:${{ github.sha }}
           format: json
           output: trivy-clean-report.json
-          exit-code: '0'
+          exit-code: '1'
+          ignore-unfixed: false
           vuln-type: library
-          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          severity: CRITICAL,HIGH
           scanners: vuln
+
+      - name: Print Trivy findings summary
+        if: always()
+        run: |
+          if [ -f trivy-clean-report.json ]; then
+            jq -r '
+              ([ "SEVERITY", "PACKAGE", "INSTALLED", "FIXED", "VULNERABILITY" ],
+               (.Results[]? | select(.Vulnerabilities != null) |
+                 .Vulnerabilities[] |
+                 [.Severity, .PkgName, .InstalledVersion, (.FixedVersion // "-"), .VulnerabilityID]))
+              | @tsv
+            ' trivy-clean-report.json
+          fi
 
       - name: Upload clean report
         if: always()
