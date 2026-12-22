@@ -52,3 +52,44 @@ jobs:
 
       - name: Run tests
         run: php artisan test --colors=never
+
+      - name: Prepare SQLite database for DAST
+        run: |
+          touch database/dast.sqlite
+          sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/' .env
+          sed -i "s|^DB_DATABASE=.*|DB_DATABASE=${GITHUB_WORKSPACE}/database/dast.sqlite|" .env
+          php artisan config:clear
+          php artisan migrate --force
+
+      - name: Start application for DAST
+        run: |
+          mkdir -p build/dast
+          nohup php artisan serve --host=0.0.0.0 --port=8000 > build/dast/laravel-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/up > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat build/dast/laravel-server.log
+          exit 1
+
+      - name: Run OWASP ZAP baseline scan
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/build/dast:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:2.17.0 \
+            zap-baseline.py \
+            -t http://127.0.0.1:8000 \
+            -I \
+            -r zap-report.html \
+            -J zap-report.json
+
+      - name: Upload DAST reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-zap-reports
+          path: build/dast/
+          if-no-files-found: warn
+          retention-days: 14

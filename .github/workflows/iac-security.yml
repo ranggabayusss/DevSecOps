@@ -38,6 +38,15 @@ jobs:
             ghcr.io/yannh/kubeconform@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
             -strict -summary /repo/build/iac/rendered.yaml
 
+      - name: Scan Kubernetes manifests against CIS Benchmark
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            quay.io/kubescape/kubescape:v4.0.23 \
+            scan framework cis-v1.10.0 /repo/k8s \
+            --format json \
+            --format-version v2 \
+            --output /repo/build/iac/kubescape-cis.json
+
       - name: Scan Kubernetes manifests with Checkov
         if: always()
         run: |

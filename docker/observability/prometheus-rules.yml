@@ -1,0 +1,33 @@
+groups:
+  - name: application-health
+    interval: 30s
+    rules:
+      - alert: BlackboxExporterUnavailable
+        expr: up{job="app-health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: monitoring
+        annotations:
+          summary: The application health probe cannot be scraped
+          description: Check Prometheus and the Blackbox Exporter before treating the application probe as healthy.
+
+      - alert: ApplicationHealthcheckFailing
+        expr: probe_success{job="app-health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: Unknown Rider health endpoint is unavailable
+          description: The /up endpoint has failed continuously for at least one minute. Check the application, web container, and recent deployment events.
+
+      - alert: ApplicationResponseSlow
+        expr: probe_duration_seconds{job="app-health"} > 2.5
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: Unknown Rider health endpoint is responding slowly
+          description: The /up endpoint response time has exceeded 2.5 seconds for five minutes.

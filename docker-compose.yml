@@ -10,6 +10,7 @@ services:
     depends_on:
       - app
     networks:
+      - edge_network
       - app_network
 
   app:
@@ -24,6 +25,7 @@ services:
         condition: service_healthy
     networks:
       - app_network
+      - backend_network
 
   db:
     image: mysql:8.0
@@ -42,7 +44,7 @@ services:
       timeout: 5s
       retries: 10
     networks:
-      - app_network
+      - backend_network
 
   redis:
     image: redis:7-alpine
@@ -54,7 +56,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - app_network
+      - backend_network
 
   queue:
     build:
@@ -72,7 +74,7 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - app_network
+      - backend_network
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -83,10 +85,15 @@ services:
     depends_on:
       - web
     networks:
-      - app_network
+      - edge_network
 
 networks:
+  edge_network:
+    driver: bridge
   app_network:
+    driver: bridge
+    internal: true
+  backend_network:
     driver: bridge
 
 volumes:

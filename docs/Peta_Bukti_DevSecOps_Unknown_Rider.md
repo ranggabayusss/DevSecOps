@@ -2,22 +2,36 @@
 
 **Dokumen pendukung tabel kontrol keamanan 2.2–5.3**
 
-- **Tanggal:** 16 Desember 2026
-- **Versi:** branch `fix/stride-hardening`, setelah sinkronisasi dengan `main`
+- **Tanggal pembaruan:** 22 Desember 2026
+- **Versi:** branch `fix/stride-hardening`; pembaruan kontrol poin 3.2, 3.3, 4.2, dan 5.1–5.3; bukti CI/runtime baru berstatus menunggu verifikasi.
 - **Repository:** `ranggabayusss/DevSecOps`
 
 Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata di dalam repository, beserta cara membuktikannya saat demo atau sidang. Status yang dipakai adalah kondisi riil repository, bukan target skor.
 
-> **Catatan penting:** tabel pada gambar memberi skor 5 untuk semua baris. Berdasarkan pemeriksaan repository, tidak semua kontrol memiliki bukti sekuat itu. Beberapa kontrol baru berupa hardening manual, beberapa belum ada sama sekali. Gunakan status di dokumen ini agar klaim dapat dipertanggungjawabkan.
+> **Catatan penting:** skor 5 pada gambar adalah target rubrik, bukan hasil yang otomatis terbukti. Bagian yang baru ditambahkan di bawah belum dianggap tervalidasi sampai workflow CI, stack observability, dan latihan rollback benar-benar berhasil dijalankan.
+
+## Estimasi terhadap rubrik setelah bukti diverifikasi
+
+| Poin | Target yang mungkin dipertahankan | Bukti yang harus ditunjukkan | Batas saat ini |
+|---|---:|---|---|
+| 3.2 | 3/5 | Checkov/Trivy/kubeconform dan hasil Kubescape CIS yang cocok dengan versi cluster | Tidak memakai Terraform/Ansible; hasil CIS baru dari CI |
+| 3.3 | 3/5 | Segmentasi Compose, Kubernetes NetworkPolicy, rate limit dan uji enforcement | Firewall cloud/WAF/IDS tidak disediakan |
+| 4.2 | 3/5 | Run ZAP CI hijau, laporan artifact, scan sebelum merge/rilis | Baseline unauthenticated, bukan staging/active scan |
+| 5.1 | 3/5 | Event aplikasi muncul di Loki melalui Alloy | Local single-node; bukan SIEM/HA/tamper-proof |
+| 5.2 | 3/5 | Prometheus alert dan Loki security alert sampai ke webhook | Harus uji alert delivery dan kalibrasi threshold |
+| 5.3 | 3/5 | SOP, tabletop, dan script rollback berhasil pada non-production | Tidak memulihkan data/schema dan belum diuji pada cluster |
+
+Angka di atas adalah **target penilaian konservatif setelah bukti berjalan**, bukan klaim nilai resmi. Tidak ada dasar yang cukup untuk menjanjikan nilai 4 sebelum hasil scan, alert, dan rollback diuji. Minta penilai mengonfirmasi apakah Kustomize diterima untuk IaC dan apakah bukti local/demo diterima untuk poin operasional.
 
 ## Hasil verifikasi cepat
 
-- **Test suite:** `php artisan test --compact` → **57 passed, 238 assertions**.
+- **Test suite:** `php artisan test --compact` setelah perubahan logging → **58 passed, 241 assertions** (22 Desember 2026).
 - **SCA PHP:** audit CI menghasilkan laporan; pemeriksaan lokal 16 Desember 2026 menemukan **44 advisory pada 9 paket**. Audit CI masih report-only.
 - **Secret scanning:** Gitleaks berjalan pada push/PR, gagal jika mendeteksi secret, dan mengunggah SARIF ke GitHub Code Scanning.
 - **Container scanning:** Trivy mem-build image aplikasi, memblokir temuan **CRITICAL** yang dapat diperbaiki, serta mengunggah laporan JSON.
 - **Dokumentasi keamanan:** `docs/SECURITY_STRIDE.md` dan `DOKUMENTASI_REPO_STRIDE.md`.
 - **IaC & Kubernetes (3.2):** `k8s/` + `docker/production/` + `.github/workflows/iac-security.yml`; verifikasi lokal 16 Desember 2026 — Checkov 3.4.15 `k8s/` 522 passed, 0 failed, 17 skipped terdokumentasi; Checkov `docker/production/` 210 passed, 0 failed; Trivy 0.77.0 config 0 misconfiguration (`LOW`–`CRITICAL`); kubeconform v0.8.0 25 resource valid; smoke test kind berhasil (`/up` 200, `/.env` 403, migrasi Completed).
+- **Perubahan rubrik 22 Desember 2026:** DAST CI, pemindaian Kubescape CIS, agregasi audit log Loki, Prometheus/Alertmanager, network segmentation Compose, dan release helper rollback ditambahkan. Komponen eksternal/cluster belum dijalankan; hasil CI, alert delivery, dan latihan rollback masih harus dibuktikan sebelum skor diklaim.
 
 ## Legenda status
 
@@ -32,14 +46,14 @@ Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata d
 | 2.2 | SCA (Software Composition Analysis) | Sebagian | `composer.lock`, `package-lock.json`, `.github/workflows/dependency-audit.yml`; audit berjalan tetapi report-only |
 | 2.3 | Secrets Management & Detection | Terbukti | `.env.example`, `.gitignore`, `.dockerignore`, Gitleaks di `.github/workflows/gitleaks.yml`, SARIF ke GitHub Code Scanning |
 | 3.1 | Container Image Scanning | Terbukti | `.github/workflows/trivy.yml`; build image, Trivy gate CRITICAL, dan laporan JSON sebagai artifact |
-| 3.2 | Infrastructure as Code Security & Hardening | Terbukti | `k8s/` (Kustomize: PSS restricted, non-root/read-only, NetworkPolicy, quota), `docker/production/`, `.github/workflows/iac-security.yml` (Checkov + Trivy config + kubeconform) |
-| 3.3 | Network & Cloud Security | Sebagian | Segmentasi Docker, rate limit, security headers; belum ada WAF/firewall as code |
+| 3.2 | Infrastructure as Code Security & Hardening | Sebagian, baseline CIS ditambahkan | `k8s/`, `docker/production/`, Checkov + Trivy + kubeconform + Kubescape CIS scan di `.github/workflows/iac-security.yml`; hasil CI CIS masih perlu diverifikasi |
+| 3.3 | Network & Cloud Security | Sebagian | Segmen Compose edge/app/backend, Kubernetes default-deny NetworkPolicy, rate limit; firewall cloud/WAF/IDS belum ada |
 | 4.1 | Security Quality Gates & Fail-Fast | Sebagian | CI/test dan SonarCloud Quality Gate; Gitleaks dan Trivy CRITICAL menggagalkan job, sedangkan audit dependency masih report-only |
-| 4.2 | DAST & Dynamic Testing Integration | Sebagian | `zap.yaml`, laporan ZAP, Postman; belum masuk CI |
+| 4.2 | DAST & Dynamic Testing Integration | Sebagian, masuk CI | ZAP baseline berjalan sesudah test di `.github/workflows/ci.yml`, hasil disimpan sebagai artifact; cakupan masih unauthenticated/passive |
 | 4.3 | Pipeline Efficiency & Speed | Sebagian | Concurrency, cache, timeout; workflow masih duplikat |
-| 5.1 | Centralized Logging & SIEM Integration | Sebagian | Audit trail aplikasi kuat; belum ada ELK/Wazuh/SIEM |
-| 5.2 | Real-time Monitoring & Alerting | Belum | Hanya `/up` dan Docker healthcheck |
-| 5.3 | Incident Response & Rollback | Belum | Hanya catatan backup; belum ada SOP/otomasi |
+| 5.1 | Centralized Logging & SIEM Integration | Sebagian, log terpusat tersedia lokal | Audit trail aplikasi dikirim ke Loki via Alloy; belum menjadi SIEM terkelola/HA dan database audit tetap terpisah |
+| 5.2 | Real-time Monitoring & Alerting | Sebagian | Prometheus + Blackbox Exporter + Loki rules + Alertmanager + Grafana melalui Compose profile; perlu konfigurasi webhook dan uji end-to-end |
+| 5.3 | Incident Response & Rollback | Sebagian | Runbook dan script rollout dengan rollback otomatis saat rollout gagal; pemulihan database tetap manual dan perlu latihan |
 
 ---
 
@@ -149,40 +163,27 @@ Pencegahan dan deteksi secret otomatis sudah diterapkan. Penyimpanan terpusat se
 
 **Bukti di repository:**
 
-- **Manifest Kubernetes:** `k8s/` (Kustomize) berisi `namespace.yaml` (Pod Security Admission `restricted`), `app-deployment.yaml` dan `web-deployment.yaml` (2 replika, rolling update `maxUnavailable: 0`, topology spread), `worker-deployment.yaml`, `migrate-job.yaml`, `scheduler-cronjob.yaml`, `mysql-statefulset.yaml`, `ingress.yaml` (TLS redirect, batas body, rate limit), `networkpolicies.yaml` (default-deny ingress/egress, allow DNS, web→app:9000, app/worker/migration/scheduler→db:3306), `quota.yaml` (`ResourceQuota` + `LimitRange`), `pdb.yaml`, `hpa.yaml`, dan `serviceaccount.yaml` (`automountServiceAccountToken: false`).
-- **Hardening pod/container:** seluruh container berjalan non-root dengan UID di atas 10000 (10001 app/worker/migration/scheduler, 10002 web, 10003 db), `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, resource request/limit, probe startup/readiness/liveness, serta volume `emptyDir` ber-`sizeLimit` untuk path yang perlu ditulis.
-- **Image produksi:** `docker/production/app.Dockerfile` (multi-stage, `package:discover` saat build, `USER www-data`) dan `docker/production/web.Dockerfile` (`nginxinc/nginx-unprivileged`, `USER 101`, konfigurasi `docker/production/nginx.conf` dengan header keamanan dan rate limit yang sama).
-- **Static analysis IaC:** `.github/workflows/iac-security.yml` menjalankan `kubectl kustomize`, kubeconform v0.8.0 (validasi skema), Checkov 3.4.15 (`--framework kubernetes` dan `--framework dockerfile`), serta Trivy 0.77.0 mode `config` untuk `k8s/` dan `docker/production/`; exit code non-nol menggagalkan job, SARIF diunggah ke GitHub Code Scanning, dan laporan disimpan sebagai artifact `iac-security-reports`.
-- **Secret:** tidak ada manifest Secret di Git; `unknown-rider-secrets` dibuat di luar repo (`kubectl create secret ...`) dan hanya direferensikan melalui `secretKeyRef`.
+- **Manifest Kubernetes:** `k8s/` (Kustomize) berisi Pod Security Admission `restricted`, deployments dengan rolling update/topology spread, NetworkPolicy default-deny dan allowlist, quota, PDB, HPA, probes, service account tanpa token otomatis, ingress TLS/rate limit, serta job migrasi dan scheduler.
+- **Hardening pod/container:** non-root UID, `allowPrivilegeEscalation: false`, filesystem read-only, drop semua capabilities, `seccompProfile: RuntimeDefault`, resource request/limit, probes, dan volume `emptyDir` terbatas.
+- **Image produksi:** `docker/production/app.Dockerfile` multi-stage dan `docker/production/web.Dockerfile` memakai Nginx unprivileged.
+- **Static analysis IaC:** `.github/workflows/iac-security.yml` menjalankan kubeconform, Checkov, Trivy config, dan kini Kubescape untuk **CIS Kubernetes Benchmark v1.10.0** terhadap manifest lokal. Hasil Kubescape disimpan sebagai `kubescape-cis.json` dalam artifact `iac-security-reports`; job CI harus dijalankan untuk memperoleh skor aktual.
+- **Secrets:** tidak ada manifest Secret berisi nilai rahasia di Git; workload memakai `secretKeyRef` ke Kubernetes Secret yang dibuat di luar repo.
 
-**Hasil verifikasi lokal 16 Desember 2026:**
-
-- `kubectl kustomize k8s` berhasil (25 resource, 1.188 baris).
-- kubeconform v0.8.0 `-strict`: 25 resource valid, 0 invalid.
-- Checkov 3.4.15 pada `k8s/`: **522 passed, 0 failed, 17 skipped**. Seluruh skip adalah anotasi terdokumentasi pada resource: `CKV_K8S_15` (imagePullPolicy `IfNotPresent` untuk image yang dimuat lokal), `CKV_K8S_35` (Laravel membaca konfigurasi dari environment variable; nilai Secret berasal dari luar Git), dan `CKV_K8S_43` (promosi digest saat rilis produksi).
-- Checkov 3.4.15 pada `docker/production/`: **210 passed, 0 failed**.
-- Trivy 0.77.0 config (`LOW,MEDIUM,HIGH,CRITICAL`): **0 misconfiguration** pada `k8s/` dan **0** pada `docker/production/`.
-- Smoke test kind: pod `app` (2), `web` (2), `worker`, dan `db` Running; Job `unknown-rider-migrate` Completed; CronJob scheduler Completed; `GET /up` → 200 dengan security headers, `GET /` → 302, `GET /.env` → 403.
+**Hasil verifikasi yang sudah tercatat:** pemeriksaan lokal 16 Desember 2026 melaporkan kubeconform 25 resource valid, Checkov Kubernetes 522 passed/0 failed/17 skip terdokumentasi, Checkov Dockerfile 210 passed/0 failed, Trivy config 0 misconfiguration, dan smoke test `kind` berhasil. Hasil tersebut mendahului penambahan pemindaian Kubescape; **belum ada hasil CIS CI terbaru yang dapat diklaim**.
 
 **Cara membuktikan:**
 
 ```bash
-# Render dan validasi skema
-mkdir -p build/iac
-kubectl kustomize k8s > build/iac/rendered.yaml
-docker run --rm -v "$PWD:/repo" ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary /repo/build/iac/rendered.yaml
+# Jalankan workflow IaC Security Scan di GitHub Actions
+# Lihat artifact iac-security-reports/kubescape-cis.json dan evaluasi versi/framework serta kontrol yang applicable.
 
-# Static analysis (gate CI)
-docker run --rm -v "$PWD:/repo" bridgecrew/checkov:3.4.15 -d /repo/k8s --framework kubernetes --compact
-docker run --rm -v "$PWD:/repo" bridgecrew/checkov:3.4.15 -d /repo/docker/production --framework dockerfile --compact
-docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 /repo/k8s
-docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 /repo/docker/production
-
-# Bukti CI
-# Buka tab Actions → workflow "IaC Security Scan" dan artifact iac-security-reports.
+# Pemindaian lokal CIS (image CLI mengikuti versi yang dipin di workflow)
+docker run --rm -v "$PWD:/repo" quay.io/kubescape/kubescape:v4.0.23 \
+  scan framework cis-v1.10.0 /repo/k8s --format json --format-version v2 \
+  --output /repo/build/iac/kubescape-cis.json
 ```
 
-**Status dan gap:** Terbukti untuk kontrol 3.2: manifest Kubernetes dan Dockerfile produksi sudah menjadi IaC yang diuji otomatis oleh Checkov, Trivy config, dan kubeconform. Workflow CI perlu dipastikan hijau pada run pertama setelah push. Gap tersisa: manifest masih memakai tag rilis (belum digest registry), HPA membutuhkan metrics-server, NetworkPolicy membutuhkan CNI yang menegakkan kebijakan, dan MySQL StatefulSet hanya untuk demo (produksi sebaiknya database terkelola). Hardening manual lama (`Dockerfile`, `docker/nginx/default.conf`, `docker-compose.yml`, `public/.htaccess`) tetap dipertahankan.
+**Status, gap, dan estimasi rubrik:** kontrol hardening dan static analysis kuat. Untuk rubrik yang menyebut Terraform/Ansible dan CIS, nilai **3/5 cukup dapat dibela** jika penilai menerima Kustomize sebagai IaC dan hasil CIS workflow menunjukkan kontrol yang sesuai. Nilai 4 belum aman sebelum hasil CIS diperiksa; repo tidak memakai Terraform/Ansible, beberapa kontrol benchmark memerlukan cluster runtime, image release masih perlu dipromosikan sebagai digest, dan HPA/CNI/database terkelola merupakan prasyarat operasi produksi.
 
 ---
 
@@ -190,28 +191,25 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 
 **Bukti di repository:**
 
-- **Segmentasi:** `docker-compose.yml:3–13` web di `app_network` dengan port `127.0.0.1:8000`; baris 29–45 MySQL tanpa `ports`; baris 48–57 Redis internal; baris 78–86 Cloudflare Tunnel opsional.
-- **Rate limit:** `docker/nginx/default.conf:1` menetapkan `10r/s` per IP; baris 49 dan 54 menerapkan `limit_req`.
-- **Header dan path:** `docker/nginx/default.conf:10, 19–26, 28–47`.
-- **Rate limiter aplikasi:** `app/Providers/AppServiceProvider.php:20–80` mencakup login, registrasi, RSVP, export, admin actions, dan API.
-- **Least privilege:** `app/Http/Middleware/CheckRole.php`, `app/Policies/EventPolicy.php:25–38`, dan `app/Http/Controllers/Admin/UserController.php:57–63`.
-- **Trusted proxy:** `bootstrap/app.php:17`.
+- **Segmentasi Docker Compose:** `docker-compose.yml` memisahkan `edge_network` (web dan tunnel), `app_network` internal (web↔PHP-FPM), dan `backend_network` (app, DB, Redis, worker). DB/Redis tidak memiliki port host dan tidak berada di edge network.
+- **Network firewall policy Kubernetes:** `k8s/networkpolicies.yaml` menerapkan default-deny ingress/egress, lalu membuka DNS dan alur yang diperlukan saja: ingress controller→web, web→app:9000, backend→DB:3306. Ini menjadi kontrol firewall L4 di cluster, dengan syarat CNI menegakkan NetworkPolicy.
+- **Ingress/WAF dasar:** `k8s/ingress.yaml` menerapkan TLS redirect, batas body, dan rate limit NGINX Ingress. Ini bukan pengganti WAF terkelola.
+- **Rate limit dan least privilege aplikasi:** konfigurasi Nginx, Laravel RateLimiter, middleware role, dan policies yang tercatat di bagian sebelumnya.
 
-**Yang belum ada:**
-
-- Tidak ada firewall/iptables/security group as code.
-- Tidak ada WAF, load balancer, Suricata, atau Snort.
-- `trustProxies(at: '*')` masih terlalu luas; sebaiknya dibatasi ke proxy tepercaya.
-- Cloudflare Tunnel ada, tetapi konfigurasi edge/WAF tidak ada di repository.
+**Yang belum ada:** firewall/security group cloud provider sebagai IaC, konfigurasi WAF/Cloudflare edge yang dapat diverifikasi dari repo, load balancer produksi yang diuji, serta Suricata/Snort. `trustProxies(at: '*')` juga masih perlu dibatasi berdasarkan rentang proxy tepercaya sebelum produksi.
 
 **Cara membuktikan:**
 
-- Topologi: `docker compose ps`.
-- Header: `curl -I http://127.0.0.1:8000`.
-- Test RBAC: `php artisan test --compact --filter=StrideSecurityTest` dan `--filter=SecurityHeadersTest`.
-- Rate limit: kirim 60 request paralel ke `/up`; `docs/SECURITY_STRIDE.md:51` mencatat **22×200 dan 38×429**.
+```bash
+docker compose config --quiet
+docker compose ps
+kubectl kustomize k8s | grep -n -A12 -B2 'kind: NetworkPolicy'
+curl -I http://127.0.0.1:8000
+```
 
-**Status dan gap:** Segmentasi jaringan dan rate limiting kuat; firewall/WAF/network policy belum.
+Jalankan juga `StrideSecurityTest` dan `SecurityHeadersTest`; NetworkPolicy hanya efektif di cluster dengan CNI yang mendukungnya.
+
+**Status, gap, dan estimasi rubrik:** ada least privilege, segmentasi, dan NetworkPolicy/firewall policy; firewall cloud/WAF/IDS belum ada. Nilai **3/5 realistis** dengan bukti konfigurasi dan tes runtime. Nilai 4 belum aman tanpa verifikasi aturan firewall/WAF/cloud atau bukti enforcement pada cluster.
 
 ---
 
@@ -247,24 +245,15 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 
 **Bukti di repository:**
 
-- `docs/security/zap.yaml:5–6` target `http://host.docker.internal:8000`; baris 14–21 spider + passive scan; baris 30 dan 37 output HTML/JSON.
-- `docs/SECURITY_STRIDE.md:45–51` mencatat ZAP 2.17.0 menghasilkan **0 temuan High/Medium**; sisa 2 Low + 2 Informational; rate limit 22×200 / 38×429.
-- `docs/security/zap-report.html` dan `.json` ada secara lokal, tetapi di-ignore Git (`.gitignore:41–45`).
-- `postman/collections/Unknown Rider — STRIDE Security Tests/` berisi pengujian 401/403, rate limit 429, security headers, dan akses `.env`.
+- `.github/workflows/ci.yml` sekarang menjalankan migrasi SQLite untuk environment CI, menyalakan Laravel, menunggu `/up`, lalu menjalankan OWASP ZAP baseline scan pada setiap push/PR/workflow dispatch setelah test suite.
+- ZAP 2.17.0 menghasilkan `zap-report.html` dan `zap-report.json`; workflow mengunggah keduanya sebagai artifact `dast-zap-reports` selama 14 hari. `-I` mengabaikan alert tingkat warning agar hasil perlu ditinjau tanpa membuat false positive menghambat build; alert failure tetap menggagalkan job.
+- Pemindaian baseline melakukan spider dan passive checks terhadap aplikasi berjalan. Koleksi Postman STRIDE tetap memberi bukti manual untuk 401/403/429, security headers, dan endpoint `.env`.
 
-**Yang belum ada:**
+**Batas cakupan:** scan CI belum authenticated, belum menjalankan active attack scan, dan targetnya aplikasi Laravel lokal di runner—bukan staging produksi. Hasil CI aktual belum tersedia sampai workflow berjalan di GitHub.
 
-- Tidak ada job ZAP di GitHub Actions.
-- Tidak ada konfigurasi Burp Suite.
-- Hasil scan tidak di-commit, jadi tidak bisa direproduksi hanya dari repository.
+**Cara membuktikan:** buka Actions → workflow **CI** → langkah **Run OWASP ZAP baseline scan** dan artifact `dast-zap-reports`. Pastikan job hijau, periksa laporan, lalu tunjukkan lingkungan target serta waktu scan sebelum merge/rilis. Untuk demonstrasi lokal, gunakan `docker compose` atau `php artisan serve` dan jalankan ZAP baseline pada aplikasi sendiri.
 
-**Cara membuktikan:**
-
-- Tunjukkan `docs/security/zap.yaml` dan `docs/security/zap-report.html`.
-- Jalankan koleksi Postman STRIDE dan tunjukkan response 401/403/429.
-- DAST manual: jalankan ZAP terhadap aplikasi yang sedang hidup.
-
-**Status dan gap:** DAST manual sudah ada buktinya; integrasi ke pipeline belum.
+**Status, gap, dan estimasi rubrik:** DAST kini terotomasi sebelum perubahan dapat dianggap lulus CI, sehingga nilai **3/5 dapat dibela setelah bukti workflow hijau tersedia**. Nilai 4 belum aman tanpa scan staging yang terikat ke proses release, cakupan autentikasi/role, serta kebijakan severity dan triage yang teruji.
 
 ---
 
@@ -297,28 +286,24 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 
 **Bukti di repository:**
 
-- `app/Support/ActivityLogger.php:14–25` mencatat `user_id`, `activity`, `description`, `ip_address`, dan `user_agent`.
-- `app/Models/ActivityLog.php:20–28` menolak `update` dan `delete` melalui model.
-- `database/migrations/2026_11_16_200002_add_audit_request_context.php:12–15` menambahkan `ip_address`, `user_agent`, dan index.
-- `app/Http/Controllers/AdminController.php:64–81`; `routes/web.php:171–172`; `resources/views/admin/audit-logs.blade.php`.
-- `routes/console.php:11` menjalankan `activity-logs:prune --days=90` setiap hari.
-- `config/logging.php:21, 68–72`; `.env.example:17–20` (`LOG_CHANNEL=stack`, `LOG_STACK=daily`, `LOG_LEVEL=warning`).
-- Test: `StrideSecurityTest.php:178` dan `StrideGapMitigationTest.php:68`.
+- `ActivityLogger` tetap menyimpan jejak audit ke database dan mengeluarkan event terstruktur `security.audit` melalui channel khusus `security_audit` (`storage/logs/security-audit-*.log`). Payload log dibatasi ke nama event, user ID, dan IP; password/token tidak dimasukkan.
+- `docker-compose.observability.yml` menyediakan Loki dan Grafana Alloy. Alloy membaca `storage/logs/security-audit-*.log` secara read-only (hanya channel audit) dan mengirimnya ke Loki; Loki menyimpan data lokal dengan retention 30 hari.
+- Grafana diprovisi dengan data source Loki dan Prometheus. Port UI hanya di-bind ke `127.0.0.1`; Loki tidak dipublikasikan langsung ke host.
+- `StrideGapMitigationTest` memverifikasi event audit disimpan ke database dan dicatat ke log Laravel.
 
-**Yang belum ada:**
-
-- Tidak ada ELK, Grafana Loki, Wazuh, atau SIEM.
-- Log Laravel hanya file lokal; audit log hanya database aplikasi.
-- `docs/SECURITY_STRIDE.md:88` mengakui log belum tahan manipulasi di level database dan menyarankan SIEM append-only.
+**Batas cakupan:** ini agregasi lokal untuk demonstrasi, bukan SIEM terkelola/HA. Activity log database tetap berada di database aplikasi; Loki lokal belum immutable/tahan manipulasi, belum ada korelasi multi-sumber lanjutan, dan storage produksi perlu enkripsi, backup, akses terbatas, serta retensi kebijakan organisasi.
 
 **Cara membuktikan:**
 
-- Audit UI: login gagal beberapa kali, lalu buka `/admin/audit-logs` sebagai admin.
-- File log: cek `storage/logs/laravel.log`.
-- Retensi: jalankan `php artisan activity-logs:prune --days=90`.
-- Bukti gap: tunjukkan tidak ada folder/config ELK/Wazuh di repository.
+```bash
+# Isi GRAFANA_ADMIN_PASSWORD dan ALERT_WEBHOOK_URL di .env terlebih dahulu.
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability config --quiet
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability up -d
+```
 
-**Status dan gap:** Audit trail aplikasi kuat; **centralized logging/SIEM belum ada**. Ini dua hal berbeda.
+Buka Grafana lokal di `http://127.0.0.1:3000`, pilih Loki, lalu cari `{service="laravel"}`. Buat login gagal uji dan pastikan `auth.login.failed` terlihat. Jangan gunakan kredensial contoh atau mengirim log sensitif ke pihak luar.
+
+**Status dan estimasi rubrik:** agregasi log terpusat sudah diimplementasikan untuk local/demo. Nilai **3/5 mungkin setelah stack berjalan dan event terlihat di Loki**. Nilai 4 belum aman tanpa SIEM/retensi tahan manipulasi serta validasi operasi yang lebih matang.
 
 ---
 
@@ -326,22 +311,15 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 
 **Bukti di repository:**
 
-- `bootstrap/app.php:14` menyediakan `/up`.
-- `docker-compose.yml:39–43` healthcheck MySQL.
-- `docker-compose.yml:51–55` healthcheck Redis.
+- Compose profile observability menambahkan Prometheus, Blackbox Exporter, Grafana, dan Alertmanager.
+- Blackbox Exporter memeriksa endpoint `web/up`; Prometheus mengeluarkan alert jika endpoint gagal satu menit atau melambat lebih dari 2,5 detik selama lima menit.
+- Loki Ruler menghitung event login gagal dan mengeluarkan alert `RepeatedFailedLogins` jika lebih dari lima dalam lima menit.
+- Alertmanager mengirim alert melalui webhook; URL harus diisi sebagai secret lokal `ALERT_WEBHOOK_URL`. Dashboard/data source Grafana memakai Loki dan Prometheus.
+- Seluruh port UI Prometheus/Grafana hanya bind ke loopback host; layanan internal tidak dipublikasikan langsung.
 
-**Yang belum ada:**
+**Cara membuktikan:** jalankan observability profile setelah mengisi `GRAFANA_ADMIN_PASSWORD` dan `ALERT_WEBHOOK_URL`, cek Prometheus `Targets` dan `Alerts`, lalu lakukan uji notifikasi pada webhook penerima yang disetujui. Di Loki, hasilkan event login gagal pada environment uji dan tunggu evaluasi rule.
 
-- Tidak ada Prometheus, Grafana, alert rules, atau Sentry.
-- Tidak ada metrik serangan real-time, notifikasi, atau eskalasi.
-- `docs/SECURITY_STRIDE.md:86` hanya menyarankan monitoring, belum mengimplementasikan.
-
-**Cara membuktikan:**
-
-- Health: `curl http://127.0.0.1:8000/up`.
-- Container: `docker compose ps`.
-
-**Status dan gap:** Belum diterapkan. Healthcheck bukan real-time monitoring.
+**Status dan estimasi rubrik:** kini ada metrik health, aturan anomali login, alert, dan jalur eskalasi konfigurabel. Nilai **3/5 dapat dibela setelah uji end-to-end sukses**. Nilai 4 belum dapat diklaim sebelum alert delivery diuji, dashboard operasional dilengkapi, false-positive dikalibrasi, dan profile lokal diganti platform produksi HA.
 
 ---
 
@@ -349,25 +327,15 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 
 **Bukti di repository:**
 
-- `README.md:20` meminta backup database sebelum migration.
-- `README.md:35` meminta user DB least privilege dan larangan hapus volume sebelum backup.
-- `docs/SECURITY_STRIDE.md:26` menjelaskan rollback migration tidak mengembalikan data GPS yang sudah dihapus.
-- `docs/SECURITY_STRIDE.md:86` menyarankan backup dan monitoring.
+- `docs/operations/INCIDENT_RESPONSE_AND_ROLLBACK.md` menetapkan severity, peran yang harus diisi, triage, preservasi bukti, containment, recovery, validasi, dan penutupan insiden.
+- `scripts/deploy-k8s-with-rollback.sh` menerima image digest immutable, mengubah image app/worker/web, memantau rollout, dan mengembalikan image sebelumnya jika perubahan atau health rollout gagal.
+- Runbook memisahkan rollback kode dari pemulihan database/data; proses restore membutuhkan backup teruji dan persetujuan data owner.
 
-**Yang belum ada:**
+**Batas cakupan:** script belum dijalankan terhadap cluster aktif; script mengelola Deployment app/worker/web, bukan scheduler CronJob, migration Job, migrasi/restore data. Proses kontak/owner masih placeholder yang harus diisi tim. Rollback tidak boleh dianggap berhasil sampai rollout dan endpoint health kembali normal.
 
-- Tidak ada SOP/runbook incident response.
-- Tidak ada prosedur eskalasi, kontak, atau latihan incident.
-- Tidak ada automated rollback, blue-green, canary, atau versioned image deployment.
-- `migrate:rollback` bukan “incident rollback” untuk aplikasi produksi.
+**Cara membuktikan:** lakukan review script tanpa menjalankannya pada production, demonstrasikan di cluster non-production dengan image digest uji yang sengaja gagal health check, lalu tunjukkan log rollback, revision/image yang dipulihkan, dan hasil `/up`. Isi role/contact lewat sistem internal sebelum production.
 
-**Cara membuktikan:**
-
-- Bukti gap: tunjukkan tidak ada file `RUNBOOK`, `INCIDENT`, atau `SOP` di repository.
-- Catatan manual: tunjukkan `README.md:20` dan `35`.
-- Framework: `php artisan migrate:status` atau `php artisan migrate:rollback --pretend` hanya membuktikan kemampuan framework.
-
-**Status dan gap:** Belum diterapkan sebagai kontrol DevSecOps.
+**Status dan estimasi rubrik:** ada SOP dan mekanisme rollback otomatis pada kegagalan rollout dalam script. Nilai **3/5 realistis setelah tabletop/cluster demo sukses**; nilai 4 perlu latihan insiden terjadwal, kontak operasional terisi, backup restore test, dan pipeline deployment yang memanggil helper secara terkontrol.
 
 ---
 
@@ -380,8 +348,9 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 | 3.1, 3.2, 3.3 | Bab 2.1.3 (Arsitektur Deployment) dan 3.1 (Kontrol Keamanan) | Tunjukkan `Dockerfile`, `nginx/default.conf`, `docker-compose.yml`, `k8s/`, dan `docker/production/`. |
 | 4.1, 4.3 | Bab 2.1.4 (CI/CD Pipeline) dan 3.2 (Pengujian Otomatis) | Tunjukkan workflow GitHub Actions (termasuk `iac-security.yml`) dan hasil test. |
 | 4.2 DAST | Bab 3.3 (ZAP) dan 3.4 (Postman) | Tunjukkan `zap.yaml`, `zap-report.html`, dan koleksi Postman. |
-| 5.1 Logging | Bab 3.1 (Repudiation) dan 3.2 | Tunjukkan `ActivityLogger`, `ActivityLog`, dan Audit UI. |
-| 5.2, 5.3 | Bab 4.2 (Saran Pengembangan Lanjutan) | Belum ada implementasi; jangan diklaim sebagai bukti. |
+| 5.1 Logging | Bab 3.1 (Repudiation) dan 3.2 | Tunjukkan `ActivityLogger`, Audit UI, Loki/Alloy, dan hasil query log. |
+| 5.2 Monitoring | Bab 3.2 dan 4.2 | Tunjukkan Prometheus Targets/Alerts, Grafana, Loki rule, dan bukti notifikasi webhook. |
+| 5.3 Incident response | Bab 4.2 | Tunjukkan runbook, script rollback, dan hasil latihan non-production. |
 
 ---
 
@@ -390,10 +359,10 @@ docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0 config --quiet --severity L
 1. **Tindak lanjuti advisory dependency:** review artifact Composer/npm dan perbarui paket terdampak; setelah aman, ubah audit dari report-only menjadi gate.
 2. **Pertahankan secret/image scanning:** Gitleaks dan Trivy sudah berjalan; review temuan dan artifact setiap run.
 3. **Perluas cakupan gate Trivy** jika kebijakan proyek menghendaki severity HIGH selain CRITICAL.
-4. **Pertimbangkan integrasi ZAP baseline ke CI** agar pengujian DAST dapat direproduksi pada setiap perubahan.
-5. **Tambahkan monitoring/SIEM atau batasi klaim skor 5.2/5.1:** jangan klaim 5 tanpa implementasi.
-6. **Buat runbook incident response + rollback:** lengkapi 5.3 dengan SOP, kontak, dan latihan.
-7. **Verifikasi workflow IaC Kubernetes:** pastikan `.github/workflows/iac-security.yml` hijau setelah push dan lampirkan artifact `iac-security-reports`; pin digest image untuk promosi produksi.
+4. **Verifikasi ZAP CI:** pastikan `/up` healthcheck, hasil ZAP, dan artifact `dast-zap-reports` berhasil pada PR; tetapkan required status check di branch protection jika scan harus memblokir merge.
+5. **Verifikasi observability end-to-end:** isi secret lokal Grafana/webhook, jalankan profile, pastikan log muncul di Loki dan alert sampai ke penerima.
+6. **Latih incident response/rollback di non-production:** isi owner/contact internal, uji rollout gagal, dan uji backup restore tanpa menyentuh produksi.
+7. **Verifikasi workflow IaC/Kubescape:** pastikan `.github/workflows/iac-security.yml` hijau setelah push, cek artifact CIS `kubescape-cis.json`, pastikan framework cocok dengan versi cluster, dan evaluasi digest image produksi.
 
 ---
 
