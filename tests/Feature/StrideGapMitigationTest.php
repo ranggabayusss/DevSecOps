@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
+use Mockery;
+use Psr\Log\LoggerInterface;
 use Tests\TestCase;
 
 class StrideGapMitigationTest extends TestCase
@@ -63,6 +67,30 @@ class StrideGapMitigationTest extends TestCase
             ->get(route('admin.audit-logs.index'))
             ->assertOk()
             ->assertSee('auth.login');
+    }
+
+    public function test_security_activity_is_written_to_application_log_for_central_collection(): void
+    {
+        $securityLogger = Mockery::mock(LoggerInterface::class);
+        $securityLogger->shouldReceive('info')
+            ->once()
+            ->with('security.audit', [
+                'event' => 'auth.login.failed',
+                'user_id' => null,
+                'ip_address' => '127.0.0.1',
+            ]);
+        Log::shouldReceive('channel')
+            ->once()
+            ->with('security_audit')
+            ->andReturn($securityLogger);
+
+        ActivityLogger::record('auth.login.failed', 'Percobaan autentikasi gagal.');
+
+        $this->assertDatabaseHas('activity_logs', [
+            'activity' => 'auth.login.failed',
+            'user_id' => null,
+            'ip_address' => '127.0.0.1',
+        ]);
     }
 
     public function test_prune_activity_logs_command_deletes_only_expired_records(): void
