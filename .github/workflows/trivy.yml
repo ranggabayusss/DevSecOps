@@ -75,17 +75,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # Push hanya terjadi setelah scan lulus dan hanya dari branch main.
+      # Push hanya terjadi setelah scan lulus: otomatis dari push ke main,
+      # atau manual lewat workflow_dispatch (memudahkan demo).
       - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Push application image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
         run: |
           IMAGE_ID="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
           docker tag "unknown-rider-app:${{ github.sha }}" "$IMAGE_ID:${{ github.sha }}"
-          docker tag "unknown-rider-app:${{ github.sha }}" "$IMAGE_ID:latest"
           docker push "$IMAGE_ID:${{ github.sha }}"
-          docker push "$IMAGE_ID:latest"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            docker tag "unknown-rider-app:${{ github.sha }}" "$IMAGE_ID:latest"
+            docker push "$IMAGE_ID:latest"
+          fi
