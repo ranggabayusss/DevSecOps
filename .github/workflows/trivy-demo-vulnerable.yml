@@ -1,0 +1,69 @@
+name: Trivy Demo - Vulnerable Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-vulnerable-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trivy-vulnerable-scan:
+    name: Build and Scan Vulnerable Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # 1. Mengambil source code repository
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # 2. Build Docker image yang sengaja dibuat rentan
+      - name: Build Vulnerable Docker Image
+        run: |
+          docker build \
+            -t trivy-test-vulnerable:latest \
+            ./trivy-test/vulnerable
+
+      # 3. Satu kali scan dipakai untuk laporan sekaligus gate.
+      # Jika ditemukan HIGH/CRITICAL, langkah ini gagal dengan exit-code 1.
+      - name: Scan Vulnerable Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: trivy-test-vulnerable:latest
+          format: json
+          output: trivy-vulnerable-report.json
+          exit-code: '1'
+          vuln-type: library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          scanners: vuln
+          cache: true
+
+      # 4. Ringkasan temuan tetap ditampilkan walau scan gagal.
+      - name: Print Trivy findings summary
+        if: always()
+        run: |
+          if [ -f trivy-vulnerable-report.json ]; then
+            jq -r '
+              ([ "SEVERITY", "PACKAGE", "INSTALLED", "FIXED", "VULNERABILITY" ],
+               (.Results[]? | select(.Vulnerabilities != null) |
+                 .Vulnerabilities[] |
+                 [.Severity, .PkgName, .InstalledVersion, (.FixedVersion // "-"), .VulnerabilityID]))
+              | @tsv
+            ' trivy-vulnerable-report.json
+          fi
+
+      # 5. Upload laporan dan Dockerfile sebagai artifact
+      - name: Upload Trivy Vulnerability Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-vulnerable-report
+          path: |
+            trivy-vulnerable-report.json
+            trivy-test/vulnerable/Dockerfile
+          if-no-files-found: warn
