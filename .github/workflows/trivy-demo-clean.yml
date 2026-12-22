@@ -31,14 +31,6 @@ jobs:
             -f trivy-test/clean/Dockerfile \
             trivy-test/clean
 
-      - name: Cache Trivy vulnerability database
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/trivy
-          key: trivy-db-${{ runner.os }}-${{ hashFiles('trivy-test/clean/Dockerfile') }}
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
       - name: Scan clean image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -50,6 +42,7 @@ jobs:
           vuln-type: library
           severity: CRITICAL,HIGH
           scanners: vuln
+          cache: true
 
       - name: Print Trivy findings summary
         if: always()

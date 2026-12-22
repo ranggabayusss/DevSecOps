@@ -32,14 +32,6 @@ jobs:
             -t trivy-test-vulnerable:latest \
             ./trivy-test/vulnerable
 
-      - name: Cache Trivy vulnerability database
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/trivy
-          key: trivy-db-${{ runner.os }}-${{ hashFiles('trivy-test/vulnerable/Dockerfile') }}
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
       # 3. Satu kali scan dipakai untuk laporan sekaligus gate.
       # Jika ditemukan HIGH/CRITICAL, langkah ini gagal dengan exit-code 1.
       - name: Scan Vulnerable Image
@@ -53,6 +45,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: false
           scanners: vuln
+          cache: true
 
       # 4. Ringkasan temuan tetap ditampilkan walau scan gagal.
       - name: Print Trivy findings summary

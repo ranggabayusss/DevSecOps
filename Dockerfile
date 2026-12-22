@@ -4,9 +4,11 @@ FROM php:8.3-fpm-alpine
 # Mengatur folder kerja di dalam container
 WORKDIR /var/www/html
 
-# Dependensi runtime + dependensi build ekstensi PHP.
+# Perbarui paket base image agar patch keamanan terbaru ikut terpasang,
+# lalu install dependensi runtime + dependensi build ekstensi PHP.
 # Paket build dihapus lagi setelah ekstensi selesai dikompilasi agar image tetap kecil.
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
         git \
         curl \
         zip \
