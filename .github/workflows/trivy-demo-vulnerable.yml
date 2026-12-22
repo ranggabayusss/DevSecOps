@@ -1,10 +1,6 @@
 name: Trivy Demo - Vulnerable Image
 
 on:
-  push:
-    paths:
-      - 'trivy-test/vulnerable/**'
-      - '.github/workflows/trivy-demo-vulnerable.yml'
   workflow_dispatch:
 
 permissions:
