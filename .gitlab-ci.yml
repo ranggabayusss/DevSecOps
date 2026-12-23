@@ -1,0 +1,141 @@
+# GitLab CI/CD pipeline untuk demo poin 4.3 (Pipeline Efficiency & Speed).
+# Pipeline ini dirancang paralel (DAG), memakai cache, artifact, timeout,
+# interruptible/auto-cancel, dan aturan changes agar tidak ada pekerjaan berulang.
+#
+# Cara pakai:
+#   1. Mirror/push repo ini ke GitLab.
+#   2. Jalankan pipeline minimal 2 kali (Run pipeline di menu CI/CD > Pipelines).
+#   3. Buka Analyze > CI/CD analytics untuk melihat pipeline duration, job duration,
+#      dan success rate sebagai bukti efisiensi.
+
+stages:
+  - test
+  - scan
+
+variables:
+  DOCKER_TLS_CERTDIR: ""
+  DOCKER_DRIVER: overlay2
+  FF_USE_FASTZIP: "true"
+  COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.cache/composer"
+  npm_config_cache: "$CI_PROJECT_DIR/.cache/npm"
+  IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+    on_job_failure: none
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "api"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+default:
+  timeout: 15m
+  interruptible: true
+
+# Job 1: build frontend (Node 22). Cache npm agar run berikutnya lebih cepat.
+# Hasil public/build di-share sebagai artifact ke job test Laravel.
+frontend:build:
+  stage: test
+  image: node:22-alpine
+  timeout: 10m
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .cache/npm/
+  script:
+    - npm ci --prefer-offline --no-audit --no-fund
+    - npm run build
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - public/build/
+
+# Job 2: test Laravel. Berjalan setelah artifact frontend siap, tetapi
+# paralel dengan job scan:trivy di bawah (tidak saling menunggu).
+test:laravel:
+  stage: test
+  image: php:8.3-cli
+  needs:
+    - frontend:build
+  timeout: 15m
+  cache:
+    key:
+      files:
+        - composer.lock
+    paths:
+      - .cache/composer/files/
+      - vendor/
+  before_script:
+    - apt-get update -qq
+    - >-
+      apt-get install -y -qq --no-install-recommends
+      git unzip libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev
+      libwebp-dev libonig-dev libicu-dev libsqlite3-dev > /dev/null
+    - docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp
+    - docker-php-ext-install -j"$(nproc)" mbstring exif pcntl bcmath gd zip intl > /dev/null
+    - curl -fsS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+  script:
+    - cp .env.example .env
+    - composer install --no-interaction --prefer-dist --no-progress
+    - php artisan key:generate --ansi
+    - php artisan test --colors=never
+
+# Job 3: build image aplikasi lalu scan Trivy sebagai quality gate.
+# - cache database Trivy di .cache/trivy agar tidak unduh ulang tiap run
+# - satu kali scan JSON dipakai untuk gate (exit-code 1) + artifact laporan
+# - hanya berjalan saat file terkait berubah atau pipeline dipicu manual
+scan:trivy:
+  stage: scan
+  image: docker:27
+  services:
+    - docker:27-dind
+  timeout: 15m
+  cache:
+    key: trivy-db-v1
+    paths:
+      - .cache/trivy/
+  before_script:
+    - mkdir -p .cache/trivy
+  script:
+    - docker build --pull -t "$IMAGE_TAG" -f Dockerfile .
+    - >-
+      docker run --rm
+      -v /var/run/docker.sock:/var/run/docker.sock
+      -v "$CI_PROJECT_DIR/.cache/trivy:/root/.cache/trivy"
+      aquasec/trivy:latest image
+      --severity HIGH,CRITICAL
+      --ignore-unfixed=false
+      --exit-code 1
+      --format json
+      --output trivy-report.json
+      "$IMAGE_TAG"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - trivy-report.json
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "api"
+    - changes:
+        - Dockerfile
+        - .dockerignore
+        - .gitlab-ci.yml
+        - composer.json
+        - composer.lock
+        - package.json
+        - package-lock.json
+        - app/**/*
+        - bootstrap/**/*
+        - config/**/*
+        - public/**/*
+        - resources/**/*
+        - routes/**/*
