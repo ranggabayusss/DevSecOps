@@ -2,19 +2,19 @@
 
 **Dokumen pendukung tabel kontrol keamanan 2.2–5.3**
 
-- **Tanggal pembaruan:** 22 Desember 2026
-- **Versi:** branch `fix/stride-hardening`; pembaruan kontrol poin 3.2, 3.3, 4.2, dan 5.1–5.3; bukti CI/runtime baru berstatus menunggu verifikasi.
+- **Tanggal pembaruan:** 23 Desember 2026
+- **Versi:** branch `fix/stride-hardening`; image Kubescape diperbaiki ke CLI yang benar. Scan lokal CIS berhasil, artifact CI dari run baru masih menunggu verifikasi.
 - **Repository:** `ranggabayusss/DevSecOps`
 
 Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata di dalam repository, beserta cara membuktikannya saat demo atau sidang. Status yang dipakai adalah kondisi riil repository, bukan target skor.
 
-> **Catatan penting:** skor 5 pada gambar adalah target rubrik, bukan hasil yang otomatis terbukti. Bagian yang baru ditambahkan di bawah belum dianggap tervalidasi sampai workflow CI, stack observability, dan latihan rollback benar-benar berhasil dijalankan.
+> **Catatan penting:** skor 5 pada gambar adalah target rubrik, bukan hasil yang otomatis terbukti. Bukti lokal Kubescape sudah ada, tetapi laporan CI setelah perbaikan image, stack observability, webhook, dan latihan rollback masih harus diverifikasi sebelum skor diklaim.
 
 ## Estimasi terhadap rubrik setelah bukti diverifikasi
 
 | Poin | Target yang mungkin dipertahankan | Bukti yang harus ditunjukkan | Batas saat ini |
 |---|---:|---|---|
-| 3.2 | 3/5 | Checkov/Trivy/kubeconform dan hasil Kubescape CIS yang cocok dengan versi cluster | Tidak memakai Terraform/Ansible; hasil CIS baru dari CI |
+| 3.2 | 2–3/5 | Checkov/Trivy/kubeconform dan laporan Kubescape CIS; verifikasi run CI terbaru | Hasil lokal 79,29%, tetapi masih ada 2 kontrol gagal dan 5 perlu tinjauan manual; tidak memakai Terraform/Ansible |
 | 3.3 | 3/5 | Segmentasi Compose, Kubernetes NetworkPolicy, rate limit dan uji enforcement | Firewall cloud/WAF/IDS tidak disediakan |
 | 4.2 | 3/5 | Run ZAP CI hijau, laporan artifact, scan sebelum merge/rilis | Baseline unauthenticated, bukan staging/active scan |
 | 5.1 | 3/5 | Event aplikasi muncul di Loki melalui Alloy | Local single-node; bukan SIEM/HA/tamper-proof |
@@ -30,8 +30,8 @@ Angka di atas adalah **target penilaian konservatif setelah bukti berjalan**, bu
 - **Secret scanning:** Gitleaks berjalan pada push/PR, gagal jika mendeteksi secret, dan mengunggah SARIF ke GitHub Code Scanning.
 - **Container scanning:** Trivy mem-build image aplikasi, memblokir temuan **CRITICAL** yang dapat diperbaiki, serta mengunggah laporan JSON.
 - **Dokumentasi keamanan:** `docs/SECURITY_STRIDE.md` dan `DOKUMENTASI_REPO_STRIDE.md`.
-- **IaC & Kubernetes (3.2):** `k8s/` + `docker/production/` + `.github/workflows/iac-security.yml`; verifikasi lokal 16 Desember 2026 — Checkov 3.4.15 `k8s/` 522 passed, 0 failed, 17 skipped terdokumentasi; Checkov `docker/production/` 210 passed, 0 failed; Trivy 0.77.0 config 0 misconfiguration (`LOW`–`CRITICAL`); kubeconform v0.8.0 25 resource valid; smoke test kind berhasil (`/up` 200, `/.env` 403, migrasi Completed).
-- **Perubahan rubrik 22 Desember 2026:** DAST CI, pemindaian Kubescape CIS, agregasi audit log Loki, Prometheus/Alertmanager, network segmentation Compose, dan release helper rollback ditambahkan. Komponen eksternal/cluster belum dijalankan; hasil CI, alert delivery, dan latihan rollback masih harus dibuktikan sebelum skor diklaim.
+- **IaC & Kubernetes (3.2):** `k8s/` + `docker/production/` + `.github/workflows/iac-security.yml`; verifikasi lokal 16 Desember 2026 — Checkov `k8s/` 522 passed/0 failed/17 skip terdokumentasi, Checkov `docker/production/` 210 passed/0 failed, Trivy config 0 misconfiguration, kubeconform 25 resource valid, dan smoke test `kind` berhasil. Pemindaian lokal Kubescape CLI v4.0.23 terhadap CIS v1.10.0 pada 23 Desember menghasilkan **79,29%: 26 kontrol lulus, 2 gagal, 5 perlu tinjauan manual**.
+- **Perubahan rubrik 22–23 Desember 2026:** DAST CI, Kubescape CIS, agregasi audit log Loki, Prometheus/Alertmanager, segmentasi network Compose, dan release helper rollback ditambahkan. Artifact CI Kubescape belum terverifikasi dengan image CLI yang telah diperbaiki; alert delivery dan latihan rollback juga masih perlu dibuktikan.
 
 ## Legenda status
 
@@ -166,24 +166,26 @@ Pencegahan dan deteksi secret otomatis sudah diterapkan. Penyimpanan terpusat se
 - **Manifest Kubernetes:** `k8s/` (Kustomize) berisi Pod Security Admission `restricted`, deployments dengan rolling update/topology spread, NetworkPolicy default-deny dan allowlist, quota, PDB, HPA, probes, service account tanpa token otomatis, ingress TLS/rate limit, serta job migrasi dan scheduler.
 - **Hardening pod/container:** non-root UID, `allowPrivilegeEscalation: false`, filesystem read-only, drop semua capabilities, `seccompProfile: RuntimeDefault`, resource request/limit, probes, dan volume `emptyDir` terbatas.
 - **Image produksi:** `docker/production/app.Dockerfile` multi-stage dan `docker/production/web.Dockerfile` memakai Nginx unprivileged.
-- **Static analysis IaC:** `.github/workflows/iac-security.yml` menjalankan kubeconform, Checkov, Trivy config, dan kini Kubescape untuk **CIS Kubernetes Benchmark v1.10.0** terhadap manifest lokal. Hasil Kubescape disimpan sebagai `kubescape-cis.json` dalam artifact `iac-security-reports`; job CI harus dijalankan untuk memperoleh skor aktual.
+- **Static analysis IaC:** `.github/workflows/iac-security.yml` menjalankan kubeconform, Checkov, Trivy config, dan Kubescape CLI untuk **CIS Kubernetes Benchmark v1.10.0** terhadap manifest lokal. Workflow memakai image CLI `quay.io/kubescape/kubescape-cli` yang dipin ke digest. Hasil disimpan sebagai `build/iac/kubescape-cis.json` dan disertakan dalam artifact `iac-security-reports` jika scan berhasil.
 - **Secrets:** tidak ada manifest Secret berisi nilai rahasia di Git; workload memakai `secretKeyRef` ke Kubernetes Secret yang dibuat di luar repo.
 
-**Hasil verifikasi yang sudah tercatat:** pemeriksaan lokal 16 Desember 2026 melaporkan kubeconform 25 resource valid, Checkov Kubernetes 522 passed/0 failed/17 skip terdokumentasi, Checkov Dockerfile 210 passed/0 failed, Trivy config 0 misconfiguration, dan smoke test `kind` berhasil. Hasil tersebut mendahului penambahan pemindaian Kubescape; **belum ada hasil CIS CI terbaru yang dapat diklaim**.
+**Hasil verifikasi:** pemeriksaan lokal 16 Desember 2026 melaporkan kubeconform 25 resource valid, Checkov Kubernetes 522 passed/0 failed/17 skip terdokumentasi, Checkov Dockerfile 210 passed/0 failed, Trivy config 0 misconfiguration, dan smoke test `kind` berhasil. Pada 23 Desember 2026, Kubescape CLI v4.0.23 memindai CIS v1.10.0 dan menghasilkan **79,29% compliance (26 pass, 2 fail, 5 action required/manual review)**. Temuan penting: kontrol High `CIS-5.7.3` gagal pada 6 resource; kontrol Medium `CIS-5.4.1` gagal pada 5 dari 6 resource. Ini adalah scan lokal; artifact GitHub Actions harus diverifikasi setelah workflow memakai image CLI yang benar.
 
 **Cara membuktikan:**
 
-```bash
-# Jalankan workflow IaC Security Scan di GitHub Actions
-# Lihat artifact iac-security-reports/kubescape-cis.json dan evaluasi versi/framework serta kontrol yang applicable.
+```powershell
+# Jalankan workflow IaC Security Scan di GitHub Actions.
+# Ambil artifact iac-security-reports dari run terbaru dan periksa kubescape-cis.json.
 
-# Pemindaian lokal CIS (image CLI mengikuti versi yang dipin di workflow)
-docker run --rm -v "$PWD:/repo" quay.io/kubescape/kubescape:v4.0.23 \
-  scan framework cis-v1.10.0 /repo/k8s --format json --format-version v2 \
+# Scan lokal PowerShell; menjalankan CLI image (bukan image server/operator).
+New-Item -ItemType Directory -Force -Path build/iac | Out-Null
+docker run --rm --mount "type=bind,source=$($PWD.Path),target=/repo" `
+  quay.io/kubescape/kubescape-cli@sha256:48bf3e3c7e85062550ee15ef07b15f5bc21f4226f3811a64bca4e42f3dd15870 `
+  scan framework cis-v1.10.0 /repo/k8s --format json --format-version v2 `
   --output /repo/build/iac/kubescape-cis.json
 ```
 
-**Status, gap, dan estimasi rubrik:** kontrol hardening dan static analysis kuat. Untuk rubrik yang menyebut Terraform/Ansible dan CIS, nilai **3/5 cukup dapat dibela** jika penilai menerima Kustomize sebagai IaC dan hasil CIS workflow menunjukkan kontrol yang sesuai. Nilai 4 belum aman sebelum hasil CIS diperiksa; repo tidak memakai Terraform/Ansible, beberapa kontrol benchmark memerlukan cluster runtime, image release masih perlu dipromosikan sebagai digest, dan HPA/CNI/database terkelola merupakan prasyarat operasi produksi.
+**Status, gap, dan estimasi rubrik:** static analysis dan hardening dasar sudah ada, tetapi scan CIS lokal masih menunjukkan 2 kontrol gagal (termasuk kontrol High security context) dan 5 kontrol memerlukan tinjauan manual. Nilai **2–3/5** lebih jujur sampai temuan ditinjau/diperbaiki dan artifact CI dari image CLI yang benar tersedia. Nilai 4 belum aman; repo tidak memakai Terraform/Ansible, beberapa kontrol benchmark memerlukan cluster runtime, dan image release masih perlu dipromosikan sebagai digest.
 
 ---
 

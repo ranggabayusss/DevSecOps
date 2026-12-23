@@ -39,9 +39,11 @@ jobs:
             -strict -summary /repo/build/iac/rendered.yaml
 
       - name: Scan Kubernetes manifests against CIS Benchmark
+        if: always()
         run: |
+          # Kubescape CLI v4.0.23, pinned to its registry digest.
           docker run --rm -v "$PWD:/repo" \
-            quay.io/kubescape/kubescape:v4.0.23 \
+            quay.io/kubescape/kubescape-cli@sha256:48bf3e3c7e85062550ee15ef07b15f5bc21f4226f3811a64bca4e42f3dd15870 \
             scan framework cis-v1.10.0 /repo/k8s \
             --format json \
             --format-version v2 \
