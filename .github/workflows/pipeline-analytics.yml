@@ -1,0 +1,45 @@
+name: Pipeline Efficiency Analytics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pipeline-analytics-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analytics:
+    name: Generate pipeline efficiency report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Generate analytics report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          MAX_RUNS_PER_WORKFLOW: '5'
+        run: python3 scripts/pipeline_analytics.py
+
+      - name: Publish summary to Actions
+        if: always()
+        run: |
+          if [ -f build/analytics/pipeline-analytics.md ]; then
+            cat build/analytics/pipeline-analytics.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload analytics report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pipeline-efficiency-analytics
+          path: build/analytics/
+          if-no-files-found: warn
+          retention-days: 14
