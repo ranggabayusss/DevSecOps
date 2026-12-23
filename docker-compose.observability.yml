@@ -1,4 +1,13 @@
 services:
+  alert-receiver:
+    build:
+      context: ./docker/observability
+      dockerfile: alert-receiver.Dockerfile
+    profiles: [observability]
+    networks:
+      - observability
+    restart: unless-stopped
+
   loki:
     image: grafana/loki:3.7.11
     profiles: [observability]
@@ -48,6 +57,7 @@ services:
       - loki
     networks:
       - observability
+      - observability-ui
     restart: unless-stopped
 
   alertmanager:
@@ -55,10 +65,9 @@ services:
     profiles: [observability]
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
-      - --config.expand-env
       - --storage.path=/alertmanager
-    environment:
-      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?Set ALERT_WEBHOOK_URL to an approved alert receiver URL}
+    depends_on:
+      - alert-receiver
     volumes:
       - ./docker/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
@@ -84,7 +93,8 @@ services:
     profiles: [observability]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set a unique GRAFANA_ADMIN_PASSWORD before starting observability}
+      # Local-only fallback; Grafana is bound to 127.0.0.1. Override for shared environments.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     ports:
@@ -97,12 +107,15 @@ services:
       - prometheus
     networks:
       - observability
+      - observability-ui
     restart: unless-stopped
 
 networks:
   edge_network: {}
   observability:
     internal: true
+  observability-ui:
+    driver: bridge
   alert_egress:
     driver: bridge
 

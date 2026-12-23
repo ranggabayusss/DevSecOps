@@ -8,7 +8,7 @@
 
 Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata di dalam repository, beserta cara membuktikannya saat demo atau sidang. Status yang dipakai adalah kondisi riil repository, bukan target skor.
 
-> **Catatan penting:** skor 5 pada gambar adalah target rubrik, bukan hasil yang otomatis terbukti. Bukti lokal Kubescape sudah ada, tetapi laporan CI setelah perbaikan image, stack observability, webhook, dan latihan rollback masih harus diverifikasi sebelum skor diklaim.
+> **Catatan penting:** skor 5 pada gambar adalah target rubrik, bukan hasil yang otomatis terbukti. Bukti lokal ZAP dan stack observability sudah diuji; laporan CI setelah perbaikan, event log di Loki, webhook eksternal, dan latihan rollback non-production masih perlu diverifikasi sebelum skor diklaim.
 
 ## Estimasi terhadap rubrik setelah bukti diverifikasi
 
@@ -18,7 +18,7 @@ Dokumen ini memetakan setiap baris kontrol pada tabel DevSecOps ke bukti nyata d
 | 3.3 | 3/5 | Segmentasi Compose, Kubernetes NetworkPolicy, rate limit dan uji enforcement | Firewall cloud/WAF/IDS tidak disediakan |
 | 4.2 | 3/5 | Run ZAP CI hijau, laporan artifact, scan sebelum merge/rilis | Baseline unauthenticated, bukan staging/active scan |
 | 5.1 | 3/5 | Event aplikasi muncul di Loki melalui Alloy | Local single-node; bukan SIEM/HA/tamper-proof |
-| 5.2 | 3/5 | Prometheus alert dan Loki security alert sampai ke webhook | Harus uji alert delivery dan kalibrasi threshold |
+| 5.2 | 3/5 | Prometheus health alert dan Loki security alert diterima receiver lokal | Local demo sink tersedia; on-call/external webhook dan threshold produksi belum diuji |
 | 5.3 | 3/5 | SOP, tabletop, dan script rollback berhasil pada non-production | Tidak memulihkan data/schema dan belum diuji pada cluster |
 
 Angka di atas adalah **target penilaian konservatif setelah bukti berjalan**, bukan klaim nilai resmi. Tidak ada dasar yang cukup untuk menjanjikan nilai 4 sebelum hasil scan, alert, dan rollback diuji. Minta penilai mengonfirmasi apakah Kustomize diterima untuk IaC dan apakah bukti local/demo diterima untuk poin operasional.
@@ -31,7 +31,7 @@ Angka di atas adalah **target penilaian konservatif setelah bukti berjalan**, bu
 - **Container scanning:** Trivy mem-build image aplikasi, memblokir temuan **CRITICAL** yang dapat diperbaiki, serta mengunggah laporan JSON.
 - **Dokumentasi keamanan:** `docs/SECURITY_STRIDE.md` dan `DOKUMENTASI_REPO_STRIDE.md`.
 - **IaC & Kubernetes (3.2):** `k8s/` + `docker/production/` + `.github/workflows/iac-security.yml`; verifikasi lokal 16 Desember 2026 — Checkov `k8s/` 522 passed/0 failed/17 skip terdokumentasi, Checkov `docker/production/` 210 passed/0 failed, Trivy config 0 misconfiguration, kubeconform 25 resource valid, dan smoke test `kind` berhasil. Pemindaian lokal Kubescape CLI v4.0.23 terhadap CIS v1.10.0 pada 23 Desember menghasilkan **79,29%: 26 kontrol lulus, 2 gagal, 5 perlu tinjauan manual**.
-- **Perubahan rubrik 22–23 Desember 2026:** DAST CI, Kubescape CIS, agregasi audit log Loki, Prometheus/Alertmanager, segmentasi network Compose, dan release helper rollback ditambahkan. Artifact CI Kubescape belum terverifikasi dengan image CLI yang telah diperbaiki; alert delivery dan latihan rollback juga masih perlu dibuktikan.
+- **Verifikasi lokal 23 Desember 2026:** Grafana API `admin/admin` → HTTP 200; Prometheus `/‑/healthy` sehat dan target `app-health` Up; alert test yang dikirim ke Alertmanager tercatat di receiver lokal. ZAP lokal menghasilkan HTML/JSON (62 PASS, 6 WARN, 0 FAIL). Run Actions setelah perbaikan ZAP/Kubescape, ingest event audit aplikasi ke Loki, dan latihan rollback non-production masih perlu diverifikasi.
 
 ## Legenda status
 
@@ -52,7 +52,7 @@ Angka di atas adalah **target penilaian konservatif setelah bukti berjalan**, bu
 | 4.2 | DAST & Dynamic Testing Integration | Sebagian, masuk CI | ZAP baseline berjalan sesudah test di `.github/workflows/ci.yml`, hasil disimpan sebagai artifact; cakupan masih unauthenticated/passive |
 | 4.3 | Pipeline Efficiency & Speed | Sebagian | Concurrency, cache, timeout; workflow masih duplikat |
 | 5.1 | Centralized Logging & SIEM Integration | Sebagian, log terpusat tersedia lokal | Audit trail aplikasi dikirim ke Loki via Alloy; belum menjadi SIEM terkelola/HA dan database audit tetap terpisah |
-| 5.2 | Real-time Monitoring & Alerting | Sebagian | Prometheus + Blackbox Exporter + Loki rules + Alertmanager + Grafana melalui Compose profile; perlu konfigurasi webhook dan uji end-to-end |
+| 5.2 | Real-time Monitoring & Alerting | Sebagian | Prometheus + Blackbox Exporter + Loki rules + Alertmanager + Grafana; receiver demo lokal tersedia, on-call eksternal belum |
 | 5.3 | Incident Response & Rollback | Sebagian | Runbook dan script rollout dengan rollback otomatis saat rollout gagal; pemulihan database tetap manual dan perlu latihan |
 
 ---
@@ -247,13 +247,14 @@ Jalankan juga `StrideSecurityTest` dan `SecurityHeadersTest`; NetworkPolicy hany
 
 **Bukti di repository:**
 
-- `.github/workflows/ci.yml` sekarang menjalankan migrasi SQLite untuk environment CI, menyalakan Laravel, menunggu `/up`, lalu menjalankan OWASP ZAP baseline scan pada setiap push/PR/workflow dispatch setelah test suite.
-- ZAP 2.17.0 menghasilkan `zap-report.html` dan `zap-report.json`; workflow mengunggah keduanya sebagai artifact `dast-zap-reports` selama 14 hari. `-I` mengabaikan alert tingkat warning agar hasil perlu ditinjau tanpa membuat false positive menghambat build; alert failure tetap menggagalkan job.
-- Pemindaian baseline melakukan spider dan passive checks terhadap aplikasi berjalan. Koleksi Postman STRIDE tetap memberi bukti manual untuk 401/403/429, security headers, dan endpoint `.env`.
+- `.github/workflows/ci.yml` menjalankan migrasi SQLite di runner, menyalakan Laravel, memeriksa `/up`, lalu memindai aplikasi lokal dengan ZAP baseline. Container ZAP memakai `host.docker.internal` melalui `host-gateway`, bukan `localhost` di dalam container.
+- Langkah verifikasi memastikan `zap-report.html` dan `zap-report.json` benar-benar dibuat; keduanya diunggah sebagai artifact `dast-zap-reports` selama 14 hari.
+- Uji lokal 23 Desember 2026 dengan ZAP 2.17.0 mencapai aplikasi, menghasilkan **62 PASS, 6 WARN, 0 FAIL**, dan membuat laporan HTML/JSON. Artifact CI sebelumnya hanya berisi log server karena target ZAP di dalam container tidak terjangkau; workflow sudah diperbaiki, tetapi run Actions baru tetap harus dicek.
+- `-I` mengabaikan warning untuk status exit, bukan menghapus temuan dari laporan. Pemindaian tetap baseline unauthenticated/passive; koleksi Postman STRIDE menjadi bukti manual untuk 401/403/429, security headers, dan endpoint `.env`.
 
-**Batas cakupan:** scan CI belum authenticated, belum menjalankan active attack scan, dan targetnya aplikasi Laravel lokal di runner—bukan staging produksi. Hasil CI aktual belum tersedia sampai workflow berjalan di GitHub.
+**Batas cakupan:** scan belum authenticated, belum active attack scan, dan targetnya aplikasi sementara di runner—bukan staging produksi.
 
-**Cara membuktikan:** buka Actions → workflow **CI** → langkah **Run OWASP ZAP baseline scan** dan artifact `dast-zap-reports`. Pastikan job hijau, periksa laporan, lalu tunjukkan lingkungan target serta waktu scan sebelum merge/rilis. Untuk demonstrasi lokal, gunakan `docker compose` atau `php artisan serve` dan jalankan ZAP baseline pada aplikasi sendiri.
+**Cara membuktikan:** buka Actions → workflow **CI** → run terbaru → pastikan langkah ZAP dan **Verify DAST reports were generated** hijau. Unduh `dast-zap-reports` dan pastikan ada `zap-report.html`, `zap-report.json`, serta `laravel-server.log`. Jangan gunakan hasil artifact lama yang hanya berisi log server.
 
 **Status, gap, dan estimasi rubrik:** DAST kini terotomasi sebelum perubahan dapat dianggap lulus CI, sehingga nilai **3/5 dapat dibela setelah bukti workflow hijau tersedia**. Nilai 4 belum aman tanpa scan staging yang terikat ke proses release, cakupan autentikasi/role, serta kebijakan severity dan triage yang teruji.
 
@@ -290,20 +291,20 @@ Jalankan juga `StrideSecurityTest` dan `SecurityHeadersTest`; NetworkPolicy hany
 
 - `ActivityLogger` tetap menyimpan jejak audit ke database dan mengeluarkan event terstruktur `security.audit` melalui channel khusus `security_audit` (`storage/logs/security-audit-*.log`). Payload log dibatasi ke nama event, user ID, dan IP; password/token tidak dimasukkan.
 - `docker-compose.observability.yml` menyediakan Loki dan Grafana Alloy. Alloy membaca `storage/logs/security-audit-*.log` secara read-only (hanya channel audit) dan mengirimnya ke Loki; Loki menyimpan data lokal dengan retention 30 hari.
-- Grafana diprovisi dengan data source Loki dan Prometheus. Port UI hanya di-bind ke `127.0.0.1`; Loki tidak dipublikasikan langsung ke host.
+- Grafana diprovisi dengan data source Loki dan Prometheus. UI Grafana/Prometheus hanya di-bind ke `127.0.0.1`; Loki tidak dipublikasikan ke host.
+- Untuk demo lokal, jika password Grafana tidak diisi di `.env`, login awal memakai `admin` / `admin`. Alertmanager mengirim alert ke receiver internal yang hanya mencatat nama alert serta severity; tidak diperlukan webhook eksternal.
 - `StrideGapMitigationTest` memverifikasi event audit disimpan ke database dan dicatat ke log Laravel.
 
-**Batas cakupan:** ini agregasi lokal untuk demonstrasi, bukan SIEM terkelola/HA. Activity log database tetap berada di database aplikasi; Loki lokal belum immutable/tahan manipulasi, belum ada korelasi multi-sumber lanjutan, dan storage produksi perlu enkripsi, backup, akses terbatas, serta retensi kebijakan organisasi.
+**Batas cakupan:** ini agregasi lokal untuk demonstrasi, bukan SIEM terkelola/HA. Activity log database tetap berada di database aplikasi; Loki lokal belum immutable/tahan manipulasi, belum ada korelasi multi-sumber lanjutan, dan storage produksi perlu enkripsi, backup, akses terbatas, serta retensi kebijakan organisasi. Jangan gunakan password default selain untuk demo localhost.
 
-**Cara membuktikan:**
+**Cara membuktikan (PowerShell):**
 
-```bash
-# Isi GRAFANA_ADMIN_PASSWORD dan ALERT_WEBHOOK_URL di .env terlebih dahulu.
-docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability config --quiet
+```powershell
 docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability up -d
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability ps
 ```
 
-Buka Grafana lokal di `http://127.0.0.1:3000`, pilih Loki, lalu cari `{service="laravel"}`. Buat login gagal uji dan pastikan `auth.login.failed` terlihat. Jangan gunakan kredensial contoh atau mengirim log sensitif ke pihak luar.
+Di output `ps`, pastikan Grafana memiliki `127.0.0.1:3000->3000` dan Prometheus `127.0.0.1:9090->9090`. Buka `http://127.0.0.1:3000` (demo localhost pertama: `admin` / `admin`; ubah jika diminta), pilih **Explore → Loki**, lalu cari `{service="laravel"}`. Untuk melihat alert lokal: `docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability logs --tail=20 alert-receiver`. Jangan jalankan percobaan login gagal pada production.
 
 **Status dan estimasi rubrik:** agregasi log terpusat sudah diimplementasikan untuk local/demo. Nilai **3/5 mungkin setelah stack berjalan dan event terlihat di Loki**. Nilai 4 belum aman tanpa SIEM/retensi tahan manipulasi serta validasi operasi yang lebih matang.
 
@@ -316,10 +317,17 @@ Buka Grafana lokal di `http://127.0.0.1:3000`, pilih Loki, lalu cari `{service="
 - Compose profile observability menambahkan Prometheus, Blackbox Exporter, Grafana, dan Alertmanager.
 - Blackbox Exporter memeriksa endpoint `web/up`; Prometheus mengeluarkan alert jika endpoint gagal satu menit atau melambat lebih dari 2,5 detik selama lima menit.
 - Loki Ruler menghitung event login gagal dan mengeluarkan alert `RepeatedFailedLogins` jika lebih dari lima dalam lima menit.
-- Alertmanager mengirim alert melalui webhook; URL harus diisi sebagai secret lokal `ALERT_WEBHOOK_URL`. Dashboard/data source Grafana memakai Loki dan Prometheus.
-- Seluruh port UI Prometheus/Grafana hanya bind ke loopback host; layanan internal tidak dipublikasikan langsung.
+- Alertmanager mengirim alert ke receiver lokal default; receiver hanya mencatat nama alert dan severity ke log container. Untuk webhook eksternal, konfigurasi receiver perlu diubah dan diuji secara terpisah.
+- Seluruh port UI Prometheus/Grafana hanya bind ke loopback host; layanan internal dan receiver tidak dipublikasikan ke host.
 
-**Cara membuktikan:** jalankan observability profile setelah mengisi `GRAFANA_ADMIN_PASSWORD` dan `ALERT_WEBHOOK_URL`, cek Prometheus `Targets` dan `Alerts`, lalu lakukan uji notifikasi pada webhook penerima yang disetujui. Di Loki, hasilkan event login gagal pada environment uji dan tunggu evaluasi rule.
+**Cara membuktikan:**
+
+1. Jalankan observability profile dengan perintah pada bagian 5.1; untuk demo localhost tidak perlu mengisi password/webhook di `.env`.
+2. Buka `http://127.0.0.1:9090`, pilih **Status → Targets**, dan pastikan `app-health` berstatus **UP**. Endpoint sehat juga dapat diperiksa dengan `curl.exe -i http://127.0.0.1:9090/-/healthy`.
+3. Untuk menguji `RepeatedFailedLogins`, gunakan hanya environment uji: lakukan 3 login gagal dengan alamat demo, tunggu lebih dari satu menit, lalu 3 lagi; tunggu sampai evaluasi rule.
+4. Lihat penerimaan alert lokal dengan `docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability logs --tail=20 alert-receiver`. Receiver demo hanya mencetak nama alert dan severity.
+
+Jangan uji login atau hentikan service pada production. Default admin/password dan receiver lokal hanya untuk demo localhost.
 
 **Status dan estimasi rubrik:** kini ada metrik health, aturan anomali login, alert, dan jalur eskalasi konfigurabel. Nilai **3/5 dapat dibela setelah uji end-to-end sukses**. Nilai 4 belum dapat diklaim sebelum alert delivery diuji, dashboard operasional dilengkapi, false-positive dikalibrasi, dan profile lokal diganti platform produksi HA.
 
@@ -351,7 +359,7 @@ Buka Grafana lokal di `http://127.0.0.1:3000`, pilih Loki, lalu cari `{service="
 | 4.1, 4.3 | Bab 2.1.4 (CI/CD Pipeline) dan 3.2 (Pengujian Otomatis) | Tunjukkan workflow GitHub Actions (termasuk `iac-security.yml`) dan hasil test. |
 | 4.2 DAST | Bab 3.3 (ZAP) dan 3.4 (Postman) | Tunjukkan `zap.yaml`, `zap-report.html`, dan koleksi Postman. |
 | 5.1 Logging | Bab 3.1 (Repudiation) dan 3.2 | Tunjukkan `ActivityLogger`, Audit UI, Loki/Alloy, dan hasil query log. |
-| 5.2 Monitoring | Bab 3.2 dan 4.2 | Tunjukkan Prometheus Targets/Alerts, Grafana, Loki rule, dan bukti notifikasi webhook. |
+| 5.2 Monitoring | Bab 3.2 dan 4.2 | Tunjukkan Prometheus Targets/Alerts, Grafana, Loki rule, serta alert yang tercatat di receiver lokal; webhook eksternal hanya jika diuji. |
 | 5.3 Incident response | Bab 4.2 | Tunjukkan runbook, script rollback, dan hasil latihan non-production. |
 
 ---
@@ -362,7 +370,7 @@ Buka Grafana lokal di `http://127.0.0.1:3000`, pilih Loki, lalu cari `{service="
 2. **Pertahankan secret/image scanning:** Gitleaks dan Trivy sudah berjalan; review temuan dan artifact setiap run.
 3. **Perluas cakupan gate Trivy** jika kebijakan proyek menghendaki severity HIGH selain CRITICAL.
 4. **Verifikasi ZAP CI:** pastikan `/up` healthcheck, hasil ZAP, dan artifact `dast-zap-reports` berhasil pada PR; tetapkan required status check di branch protection jika scan harus memblokir merge.
-5. **Verifikasi observability end-to-end:** isi secret lokal Grafana/webhook, jalankan profile, pastikan log muncul di Loki dan alert sampai ke penerima.
+5. **Verifikasi observability end-to-end:** jalankan profile lokal, pastikan log muncul di Loki, Prometheus targets UP, dan alert tercatat di `alert-receiver`.
 6. **Latih incident response/rollback di non-production:** isi owner/contact internal, uji rollout gagal, dan uji backup restore tanpa menyentuh produksi.
 7. **Verifikasi workflow IaC/Kubescape:** pastikan `.github/workflows/iac-security.yml` hijau setelah push, cek artifact CIS `kubescape-cis.json`, pastikan framework cocok dengan versi cluster, dan evaluasi digest image produksi.
 

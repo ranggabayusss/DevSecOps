@@ -76,14 +76,21 @@ jobs:
 
       - name: Run OWASP ZAP baseline scan
         run: |
-          docker run --rm --network host \
+          docker run --rm \
+            --add-host host.docker.internal:host-gateway \
             -v "$PWD/build/dast:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:2.17.0 \
             zap-baseline.py \
-            -t http://127.0.0.1:8000 \
+            -t http://host.docker.internal:8000 \
             -I \
             -r zap-report.html \
             -J zap-report.json
+
+      - name: Verify DAST reports were generated
+        if: always()
+        run: |
+          test -s build/dast/zap-report.html
+          test -s build/dast/zap-report.json
 
       - name: Upload DAST reports
         if: always()

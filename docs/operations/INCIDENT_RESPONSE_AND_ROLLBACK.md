@@ -21,7 +21,7 @@ Do not put personal phone numbers, passwords, webhook URLs, kubeconfig files, or
 - **SEV-2:** repeated security alerts, partial outage, or a release affecting a subset of users. Notify the incident lead and application operator promptly.
 - **SEV-3:** isolated non-production issue or low-impact finding. Record an owner and remediation deadline.
 
-The Loki rule `RepeatedFailedLogins` fires after more than five failed-login audit events in five minutes. Prometheus rules alert when `/up` fails for one minute or remains slower than 2.5 seconds for five minutes. Alertmanager forwards alerts to the webhook configured through `ALERT_WEBHOOK_URL`.
+The Loki rule `RepeatedFailedLogins` fires after more than five failed-login audit events in five minutes. Prometheus rules alert when `/up` fails for one minute or remains slower than 2.5 seconds for five minutes. In the local observability profile, Alertmanager forwards alerts to the internal `alert-receiver`, which logs alert name/severity only. Configure an approved external receiver in `docker/observability/alertmanager.yml` only when required; do not commit its URL or secret.
 
 ## 3. Triage and evidence preservation
 
@@ -84,5 +84,5 @@ If a rollout does not recover, stop repeated rollback attempts and escalate to t
 
 - The local observability profile is a single-node demonstration setup, not a highly available production SIEM. Protect the host, configure persistent encrypted storage and retention to organizational requirements, and restrict access before production use.
 - Loki currently stores local application log files and has 30-day local retention. Database audit logs remain in the application database; this runbook does not make that database tamper-proof.
-- Alert delivery is not active until a valid approved webhook URL is configured in the ignored `.env` file and an end-to-end notification is tested.
+- Local alert delivery uses the in-compose receiver; it is only a demo sink, not on-call escalation. Grafana's `admin` / `admin` fallback is for localhost demos only; set a unique password before any shared or production use.
 - Image rollback does not roll back database schema or data. Use backward-compatible migrations and separately tested backups.

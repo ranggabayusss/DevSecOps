@@ -11,5 +11,5 @@ route:
 receivers:
   - name: project-webhook
     webhook_configs:
-      - url: "${ALERT_WEBHOOK_URL}"
+      - url: http://alert-receiver:8080/alerts
         send_resolved: true
